@@ -159,7 +159,12 @@ def _run_local_transcription(video_path: Path, output_srt: Path) -> Optional[str
     try:
         from backend.utils.speech_recognizer import generate_subtitle_for_video
 
-        generated = generate_subtitle_for_video(video_path, output_path=output_srt, method="auto")
+        generated = generate_subtitle_for_video(
+            video_path,
+            output_path=output_srt,
+            method="whisper_local",
+            enable_fallback=False,
+        )
         if generated and Path(generated).is_file() and Path(generated).stat().st_size > 0:
             if Path(generated).resolve() != output_srt.resolve():
                 shutil.copy2(generated, output_srt)

@@ -236,9 +236,14 @@ class LLMClient:
 
         response = strip_thinking_blocks(response)
 
-        # 1. 优先尝试从 Markdown 代码块中提取（必须在 _preprocess_llm_response 截断 ``` 之前）
-        for match in _FENCED_JSON_RE.finditer(response):
-            json_str = sanitize_string(match.group(1))
+        # 1. 优先尝试从 Markdown 代码块中提取（含未闭合的 ```json 围栏，必须在 _preprocess_llm_response 截断 ``` 之前）
+        fenced_candidates = [match.group(1) for match in _FENCED_JSON_RE.finditer(response)]
+        if not fenced_candidates:
+            unclosed = re.search(r"```(?:json)?\s*([\s\S]+)$", response, re.IGNORECASE)
+            if unclosed:
+                fenced_candidates.append(unclosed.group(1))
+        for raw_block in fenced_candidates:
+            json_str = sanitize_string(raw_block)
             if not json_str:
                 continue
             try:

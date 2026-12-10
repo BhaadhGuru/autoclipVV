@@ -13,11 +13,14 @@ logger = logging.getLogger(__name__)
 class PathManager:
     """路径管理器，负责项目路径的统一管理"""
     
-    def __init__(self, project_id: str, base_dir: str = "data/projects"):
+    def __init__(self, project_id: str, base_dir: str | None = None):
+        from backend.core.path_utils import get_projects_directory
         self.project_id = project_id
-        # 使用绝对路径
-        project_root = Path(__file__).parent.parent.parent
-        self.base_dir = project_root / base_dir
+        if base_dir is None or base_dir == "data/projects":
+            self.base_dir = get_projects_directory()
+        else:
+            candidate = Path(base_dir)
+            self.base_dir = candidate if candidate.is_absolute() else (Path(__file__).parent.parent.parent / candidate)
         self.project_dir = self.base_dir / project_id
         
         # 定义项目目录结构

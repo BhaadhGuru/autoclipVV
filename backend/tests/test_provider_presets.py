@@ -61,7 +61,7 @@ def test_existing_product_defaults_are_preserved():
     assert cloud_presets.CLOUD_PRESETS["infistar"].base_url == "https://infistar.cc/v1"
     assert set(cloud_presets.CLOUD_PRESETS) == {"deepseek", "seed", "kimi", "glm", "grok", "infistar", "api88", "apimart", "cometapi", "novita", "poyo"}
     assert local_presets.LOCAL_PRESETS["ollama"].base_url == "http://localhost:11434/v1"
-    assert local_presets.LOCAL_PRESETS["ollama"].default_model == "qwen2.5:7b"
+    assert local_presets.LOCAL_PRESETS["ollama"].default_model == "qwen2.5:14b"
     assert local_presets.LOCAL_PRESETS["lmstudio"].base_url == "http://localhost:1234/v1"
     assert model_catalog.default_model_for("dashscope") == "qwen-plus"
     assert model_catalog.default_model_for("deepseek") == "deepseek-flash"

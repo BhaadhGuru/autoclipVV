@@ -138,7 +138,16 @@ def resolve_local_whisper_backend(device: Optional[str] = None) -> Tuple[str, st
     ``auto`` 交给 CTranslate2 自己的 default，不再强制 int8。
     """
     if device is None:
-        device = os.getenv("AUTOCLIP_WHISPER_DEVICE", "cpu")
+        env_device = os.getenv("AUTOCLIP_WHISPER_DEVICE")
+        if env_device is not None and env_device.strip():
+            device = env_device
+        else:
+            from backend.core.local_presets import is_local_only_mode
+            pin_local = os.getenv("AUTOCLIP_PIN_LOCAL_ASR", "").strip().lower() in ("1", "true", "yes", "on")
+            if is_local_only_mode() or pin_local:
+                from backend.services.whisper_runtime import preferred_local_device
+                return preferred_local_device()
+            device = "cpu"
     device = (device or "cpu").strip().lower()
     if device == "cuda":
         return "cuda", "float16"
@@ -1039,33 +1048,37 @@ class SpeechRecognizer:
                 logger.info("开启静音过滤未识别到语音，改为关闭静音过滤重试一次")
                 return transcribe(model, vad_filter=False)
 
-            try:
-                model = load_model(device, compute_type)
-            except stop_errors:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                if device == "cpu":
+            from contextlib import nullcontext
+            from backend.services.concurrency_manager import acquire_local_gpu_slot
+            gpu_guard = acquire_local_gpu_slot("asr") if device != "cpu" else nullcontext()
+            with gpu_guard:
+                try:
+                    model = load_model(device, compute_type)
+                except stop_errors:
                     raise
-                logger.warning("Whisper 无法在 %s 上加载（%s），改用 CPU", device, type(exc).__name__)
-                device = "cpu"
-                model = load_model("cpu", "int8")
+                except Exception as exc:  # noqa: BLE001
+                    if device == "cpu":
+                        raise
+                    logger.warning("Whisper 无法在 %s 上加载（%s），改用 CPU", device, type(exc).__name__)
+                    device = "cpu"
+                    model = load_model("cpu", "int8")
 
-            try:
-                from backend.core.job_budget import pause_clip_job_budget
-                with pause_clip_job_budget():
-                    segments, _info = transcribe_with_vad_fallback(model)
-            except stop_errors:
-                raise
-            except RuntimeError as exc:
-                if device == "cpu":
+                try:
+                    from backend.core.job_budget import pause_clip_job_budget
+                    with pause_clip_job_budget():
+                        segments, _info = transcribe_with_vad_fallback(model)
+                except stop_errors:
                     raise
-                logger.warning(
-                    "Whisper 在 %s 上转写失败（%s），改用 CPU 重试",
-                    device, type(exc).__name__,
-                )
-                from backend.core.job_budget import pause_clip_job_budget
-                with pause_clip_job_budget():
-                    segments, _info = transcribe_with_vad_fallback(load_model("cpu", "int8"))
+                except RuntimeError as exc:
+                    if device == "cpu":
+                        raise
+                    logger.warning(
+                        "Whisper 在 %s 上转写失败（%s），改用 CPU 重试",
+                        device, type(exc).__name__,
+                    )
+                    from backend.core.job_budget import pause_clip_job_budget
+                    with pause_clip_job_budget():
+                        segments, _info = transcribe_with_vad_fallback(load_model("cpu", "int8"))
 
             cues = [seg for seg in segments if (seg.get("text") or "").strip()]
             if not cues:
@@ -1566,7 +1579,12 @@ def generate_subtitle_for_video(video_path: Path, output_path: Optional[Path] = 
             method = 'whisper_local'
             model = fallback_model
             enable_fallback = False
-    if method == 'auto' and selection and selection.provider == 'cloud':
+    from backend.core.local_presets import is_local_only_mode
+    pin_local_asr = is_local_only_mode() or os.getenv("AUTOCLIP_PIN_LOCAL_ASR", "").strip().lower() in ("1", "true", "yes", "on")
+    if pin_local_asr and method == 'auto' and selection and selection.provider == 'cloud':
+        logger.info("Local-only / pinned-local ASR enabled: bypassing cloud_transcription and using local faster-whisper.")
+        method = 'whisper_local'
+    if method == 'auto' and selection and selection.provider == 'cloud' and not pin_local_asr:
         from backend.services.cloud_transcription import transcribe
         try:
             return transcribe(Path(video_path), output_path, model_settings, language, timeout)

@@ -47,48 +47,48 @@ class UnifiedPathManager:
     
     @property
     def data_directory(self) -> Path:
-        """数据目录"""
-        return self._data_dir
+        """数据目录（动态读取 AUTOCLIP_DATA_DIR / path_utils，避免导入期冻结旧路径）"""
+        return path_utils.get_data_directory()
     
     @property
     def output_directory(self) -> Path:
         """输出目录"""
-        return self._output_dir
+        return path_utils.get_output_directory()
     
     @property
     def clips_directory(self) -> Path:
         """切片目录"""
-        return self._output_dir / "clips"
+        return self.output_directory / "clips"
     
     @property
     def collections_directory(self) -> Path:
         """合集目录"""
-        return self._output_dir / "collections"
+        return self.output_directory / "collections"
     
     @property
     def metadata_directory(self) -> Path:
         """元数据目录"""
-        return self._output_dir / "metadata"
+        return self.output_directory / "metadata"
     
     @property
     def projects_directory(self) -> Path:
         """项目目录"""
-        return self._data_dir / "projects"
+        return self.data_directory / "projects"
     
     @property
     def uploads_directory(self) -> Path:
         """上传目录"""
-        return self._data_dir / "uploads"
+        return self.data_directory / "uploads"
     
     @property
     def temp_directory(self) -> Path:
         """临时目录"""
-        return self._data_dir / "temp"
+        return path_utils.get_temp_directory()
     
     @property
     def backups_directory(self) -> Path:
         """备份目录"""
-        return self._data_dir / "backups"
+        return self.data_directory / "backups"
     
     def get_project_directory(self, project_id: str) -> Path:
         """获取项目目录"""

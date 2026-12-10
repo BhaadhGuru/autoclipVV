@@ -146,7 +146,15 @@ def _default_style_for_angle(angle: HookAngle) -> str:
     }[angle]
 
 
-def _platform_tone_hint(strategy_id: str | None) -> str:
+def _platform_tone_hint(strategy_id: str | None, *, language: str = 'zh') -> str:
+    if language != 'zh':
+        if strategy_id in ('douyin', 'tiktok'):
+            return 'Fast-paced short-form rhythm; lead with sharp tension or a concrete outcome.'
+        if strategy_id == 'xiaohongshu':
+            return 'Practical takeaways and surprising contrast; authentic and grounded.'
+        if strategy_id in ('youtube_shorts', 'youtube_long', 'bilibili'):
+            return 'High information density and clear curiosity gap; solid logic, zero clickbait.'
+        return 'Concise, high-signal, straight to the core point.'
     if strategy_id in ('douyin', 'tiktok'):
         return '短视频节奏明快，适合强观点冲突或结果前置'
     if strategy_id == 'xiaohongshu':
@@ -154,6 +162,28 @@ def _platform_tone_hint(strategy_id: str | None) -> str:
     if strategy_id in ('youtube_shorts', 'youtube_long', 'bilibili'):
         return '偏信息密度与悬念感，逻辑扎实不标题党'
     return '克制有信息量，直接切入主题'
+
+
+def _resolve_hook_language(draft: Draft, transcript_lines: list[str], strategy_id: str | None) -> str:
+    from backend.services.platform_strategy import platform_strategy
+    from backend.services.studio.packaging import effective_audience_language, source_language
+
+    src_lang = source_language(transcript_lines or [draft.title, draft.hook])
+    strategy_audience = 'zh'
+    if strategy_id:
+        try:
+            strategy_audience = platform_strategy(strategy_id).audience_language
+        except ValueError:
+            strategy_audience = 'zh'
+    elif draft.packaging and draft.packaging.audience_language:
+        strategy_audience = draft.packaging.audience_language
+    elif src_lang in ('en', 'zh', 'ja'):
+        strategy_audience = src_lang
+    return effective_audience_language(
+        strategy_audience,
+        src_lang,
+        requested_language=draft.language if draft.language != 'source' else None,
+    )
 
 
 def generate_hook_package(
@@ -164,6 +194,8 @@ def generate_hook_package(
     llm_fn: Callable[[str, dict[str, Any]], Any] | None = None,
 ) -> dict[str, Any]:
     """Generate 3 orthogonal opening headline variants + up to 3 grounded highlight lead-in picks."""
+    from backend.services.studio.packaging import foreign_for
+
     scenes = _main_scenes(draft)
     candidates = extract_highlight_candidates(draft, cues)
     candidate_map = {c.id: c for c in candidates}
@@ -176,29 +208,52 @@ def generate_hook_package(
                 clean = ' '.join((text or '').split())
                 if clean:
                     transcript_lines.append(clean)
+    target_lang = _resolve_hook_language(draft, transcript_lines, strategy_id)
+    is_zh_target = target_lang == 'zh'
+
     transcript = ' '.join(transcript_lines)[:2600]
     if not transcript:
-        transcript = '；'.join(
+        sep = '；' if is_zh_target else '; '
+        transcript = sep.join(
             part for part in (draft.title, draft.hook, *[s.evidence for s in scenes if s.evidence]) if part
         )[:1200]
 
-    lang_hint = '与原字幕/标题相同语言' if draft.language == 'source' else draft.language
-    system_prompt = (
-        '你是顶级短视频开场编辑。请根据给定的切片真实台词，输出前 3 秒优化方案。要求：\n'
-        '1. 生成 3 版严格正交的开场大字，angle 必须分别覆盖 contrarian（反常识/观点冲突）、'
-        'result（具体数字或结果冲击）、question（痛点/悬念提问）。\n'
-        '2. 每条开场大字必须能在 0.8 秒内扫读完：中文 8-16 字，英文 4-9 词，严禁「震惊！」「一定要看！」等廉价标题党，'
-        '所有主张和数字必须严格来自真实台词，严禁编造。\n'
-        '3. recommended_style 仅限 editorial / comic / neon / frosted / arena / plain。\n'
-        '4. 从 candidates 中挑选最多 3 个最适合剪到开头 0:00 先播 2-4 秒的高光原声 ID（highlights），'
-        '严禁编造不存在的 ID 或时间戳。若 candidates 为空则返回空数组 []。\n'
-        '严格返回 JSON 对象：'
-        '{"variants":[{"angle":"contrarian|result|question","text":"...","recommended_style":"editorial"}],'
-        '"highlights":[{"id":"H1","reason":"一句话说明为什么抓人"}]}'
-    )
+    if is_zh_target:
+        lang_hint = '与原字幕/标题相同语言' if draft.language == 'source' else draft.language
+        system_prompt = (
+            '你是顶级短视频开场编辑。请根据给定的切片真实台词，输出前 3 秒优化方案。要求：\n'
+            '1. 生成 3 版严格正交的开场大字，angle 必须分别覆盖 contrarian（反常识/观点冲突）、'
+            'result（具体数字或结果冲击）、question（痛点/悬念提问）。\n'
+            '2. 每条开场大字必须能在 0.8 秒内扫读完：中文 8-16 字，英文 4-9 词，严禁「震惊！」「一定要看！」等廉价标题党，'
+            '所有主张和数字必须严格来自真实台词，严禁编造。\n'
+            '3. recommended_style 仅限 editorial / comic / neon / frosted / arena / plain。\n'
+            '4. 从 candidates 中挑选最多 3 个最适合剪到开头 0:00 先播 2-4 秒的高光原声 ID（highlights），'
+            '严禁编造不存在的 ID 或时间戳。若 candidates 为空则返回空数组 []。\n'
+            '严格返回 JSON 对象：'
+            '{"variants":[{"angle":"contrarian|result|question","text":"...","recommended_style":"editorial"}],'
+            '"highlights":[{"id":"H1","reason":"一句话说明为什么抓人"}]}'
+        )
+    else:
+        lang_hint = target_lang
+        system_prompt = (
+            'You are a top short-form video hook editor. Using only the verified transcript provided, '
+            'produce an opening 3-second hook package.\n'
+            f'Output language: strictly {target_lang} (zero Chinese characters when language is en).\n'
+            '1. Generate 3 orthogonal opening headline variants covering `contrarian` (counter-intuitive claim), '
+            '`result` (concrete number or outcome), and `question` (pain-point or curiosity question).\n'
+            '2. Each headline must be readable within 0.8s (4-9 words in English), zero cheap clickbait '
+            '("SHOCKING!", "MUST WATCH!"), with all claims and numbers strictly grounded in the transcript.\n'
+            '3. `recommended_style` must be one of: editorial / comic / neon / frosted / arena / plain.\n'
+            '4. Pick up to 3 verified IDs from `candidates` for `highlights` (2-4s cold-open lead-ins). '
+            'Never invent IDs or timestamps. Return [] if `candidates` is empty.\n'
+            'Return strictly a JSON object: '
+            '{"variants":[{"angle":"contrarian|result|question","text":"...","recommended_style":"editorial"}],'
+            '"highlights":[{"id":"H1","reason":"One concise sentence why this grabs attention"}]}'
+        )
+
     payload = {
         'language': lang_hint,
-        'platform_tone': _platform_tone_hint(strategy_id),
+        'platform_tone': _platform_tone_hint(strategy_id, language=target_lang),
         'current_title': draft.title,
         'current_hook': draft.hook,
         'transcript': transcript,
@@ -211,11 +266,15 @@ def generate_hook_package(
     caller = llm_fn or intelligence.text_json
     raw = caller(system_prompt, payload)
     if not isinstance(raw, dict):
-        raise ModelResponseInvalid('模型返回的开场方案格式无效，请重试')
+        raise ModelResponseInvalid(
+            '模型返回的开场方案格式无效，请重试' if is_zh_target else 'Invalid hook package format returned by model; please retry.'
+        )
 
     raw_variants = raw.get('variants')
     if not isinstance(raw_variants, list) or not raw_variants:
-        raise ModelResponseInvalid('模型未返回有效的开场方案，请重试')
+        raise ModelResponseInvalid(
+            '模型未返回有效的开场方案，请重试' if is_zh_target else 'Model returned no valid hook variants; please retry.'
+        )
 
     by_angle: dict[HookAngle, dict[str, Any]] = {}
     overflow: list[dict[str, Any]] = []
@@ -223,7 +282,7 @@ def generate_hook_package(
         if not isinstance(item, dict):
             continue
         text = _sanitize_hook_text(str(item.get('text') or ''))
-        if len(text) < 2:
+        if len(text) < 2 or foreign_for(target_lang, text):
             continue
         angle_raw = str(item.get('angle') or '').strip().lower()
         style_raw = str(item.get('recommended_style') or '').strip().lower()
@@ -250,7 +309,9 @@ def generate_hook_package(
         })
 
     if not variants_out:
-        raise ModelResponseInvalid('模型返回的开场文案为空，请重试')
+        raise ModelResponseInvalid(
+            '模型返回的开场文案为空，请重试' if is_zh_target else 'Model returned empty hook headlines; please retry.'
+        )
 
     # Resolve grounded highlights strictly from candidate_map (zero hallucinated timecodes).
     highlights_out: list[dict[str, Any]] = []
@@ -263,6 +324,8 @@ def generate_hook_package(
             elif isinstance(item, dict):
                 hid = str(item.get('id') or '').strip()
                 reason = ' '.join(str(item.get('reason') or '').split())[:80]
+                if foreign_for(target_lang, reason):
+                    reason = ''
             else:
                 continue
             cand = candidate_map.get(hid)

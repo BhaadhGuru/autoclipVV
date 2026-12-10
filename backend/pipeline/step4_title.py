@@ -18,14 +18,21 @@ logger = failure_logger(__name__)
 class TitleGenerator:
     """标题生成器"""
     
-    def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None):
+    def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None,
+                 output_language: Optional[str] = None):
         self.llm_client = LLMClient()
         self.text_processor = TextProcessor()
-        
+        from backend.core.output_language import is_zh, resolve_output_language
+        self.output_language = resolve_output_language(output_language, fallback="zh")
+
         # 加载提示词
-        prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
-        with open(prompt_files_to_use['title'], 'r', encoding='utf-8') as f:
-            self.title_prompt = f.read()
+        if prompt_files is None and not is_zh(self.output_language):
+            from .prompts_en import title_prompt as _title_prompt_en
+            self.title_prompt = _title_prompt_en(self.output_language)
+        else:
+            prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
+            with open(prompt_files_to_use['title'], 'r', encoding='utf-8') as f:
+                self.title_prompt = f.read()
         
         # 使用传入的metadata_dir或默认值
         if metadata_dir is None:
@@ -96,7 +103,9 @@ class TitleGenerator:
                             title = str(outline)
                         logger.info("  > 生成标题 outline_length=%s title_length=%s", len(title), len(generated_title))
                     else:
-                        clip['generated_title'] = clip.get('outline', f"片段_{clip_id}")  # 使用outline作为fallback
+                        from backend.core.output_language import is_zh
+                        default_prefix = "片段_" if is_zh(self.output_language) else "Clip_"
+                        clip['generated_title'] = clip.get('outline', f"{default_prefix}{clip_id}")  # 使用outline作为fallback
                         logger.warning("  > 未能找到或解析标题，使用原始outline")
                 
                 return chunk_clips
@@ -118,7 +127,7 @@ class TitleGenerator:
             json.dump(clips_with_titles, f, ensure_ascii=False, indent=2)
         logger.info("带标题的片段数据已保存 count=%s", len(clips_with_titles))
 
-def run_step4_title(high_score_clips_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None) -> List[Dict]:
+def run_step4_title(high_score_clips_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None, output_language: Optional[str] = None) -> List[Dict]:
     """
     运行Step 4: 标题生成
     
@@ -142,7 +151,7 @@ def run_step4_title(high_score_clips_path: Path, output_path: Optional[Path] = N
     # 创建标题生成器
     if metadata_dir is None:
         metadata_dir = METADATA_DIR
-    title_generator = TitleGenerator(metadata_dir=Path(metadata_dir), prompt_files=prompt_files)
+    title_generator = TitleGenerator(metadata_dir=Path(metadata_dir), prompt_files=prompt_files, output_language=output_language)
     
     # 生成标题
     clips_with_titles = title_generator.generate_titles(high_score_clips)

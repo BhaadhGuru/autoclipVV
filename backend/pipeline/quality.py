@@ -65,16 +65,30 @@ class DurationProfile:
     merge_gap_sec: float = 5.0     # 太短且与相邻段间隔小于此则合并
     overlap_merge_ratio: float = 0.5  # 重叠超过较短者的这一比例 → 合并
 
-    def prompt_hint(self) -> str:
-        """追加到 step1 / step2 提示词末尾，覆盖提示词里写死的时长规则。"""
+    def prompt_hint(self, language: str | None = None) -> str:
+        """Append duration & topic count constraints to step1/step2 prompts."""
+        from backend.core.output_language import is_zh, resolve_output_language
+        lang = resolve_output_language(language, fallback="zh")
         lo, hi = self.target_clip_sec
         n_lo, n_hi = self.topics_hint
+        if not is_zh(lang):
+            total_en = f"{int(self.total_sec // 60)}m {int(self.total_sec % 60)}s"
+            return (
+                "\n\n---\n\n## Task Parameters (Override any duration or count rules above)\n"
+                f"- Total video duration: {total_en} ({self.tier} tier)\n"
+                f"- Recommended topics for the full video: {n_lo}-{n_hi}; do not overlap topics\n"
+                f"- Target clip duration: {_fmt_dur(lo, lang)}-{_fmt_dur(hi, lang)} "
+                f"(min {_fmt_dur(self.min_clip_sec, lang)}, max {_fmt_dur(self.max_clip_sec, lang)})\n"
+                "- Any hardcoded durations above are superseded by this section\n"
+                "- Start and end timestamps must align exactly with subtitle cue boundaries from the input\n"
+                f"- Write all generated titles, summaries, and subtopics strictly in output language: {lang}\n"
+            )
         total = f"{int(self.total_sec // 60)} 分 {int(self.total_sec % 60)} 秒"
         return (
             "\n\n---\n\n## 本次任务参数（优先级高于上文所有时长与数量规则）\n"
             f"- 视频总时长：{total}（{self.tier} 类型）\n"
             f"- 整条视频建议提取 {n_lo}–{n_hi} 个话题；话题之间不要重叠\n"
-            f"- 每个片段目标时长 {_fmt_dur(lo)}–{_fmt_dur(hi)}，最短不少于 {_fmt_dur(self.min_clip_sec)}，最长不超过 {_fmt_dur(self.max_clip_sec)}\n"
+            f"- 每个片段目标时长 {_fmt_dur(lo, 'zh')}–{_fmt_dur(hi, 'zh')}，最短不少于 {_fmt_dur(self.min_clip_sec, 'zh')}，最长不超过 {_fmt_dur(self.max_clip_sec, 'zh')}\n"
             "- 上文中「至少 90 秒」「3–6 分钟」等具体数字一律以本节为准\n"
             "- 起止时间必须落在字幕行的边界上，直接引用字幕行的时间戳，不要自行推算\n"
         )
@@ -86,8 +100,14 @@ class DurationProfile:
         return d
 
 
-def _fmt_dur(sec: float) -> str:
+def _fmt_dur(sec: float, language: str = "zh") -> str:
     sec = int(round(sec))
+    if language != "zh":
+        if sec < 60:
+            return f"{sec}s"
+        if sec % 60 == 0:
+            return f"{sec // 60}m"
+        return f"{sec // 60}m {sec % 60}s"
     if sec < 60:
         return f"{sec} 秒"
     if sec % 60 == 0:
@@ -541,8 +561,12 @@ def align_scores(clips: Sequence[Dict[str, Any]], llm_results: Any,
             r = results[i]
         score = _to_score(r.get("final_score")) if r else None
         if score is None:
+            from backend.core.output_language import is_zh, resolve_output_language
+            lang = resolve_output_language(fallback="zh")
             c["final_score"] = default_score
-            c["recommend_reason"] = (r or {}).get("recommend_reason") or "未评分（自动兜底）"
+            c["recommend_reason"] = (r or {}).get("recommend_reason") or (
+                "未评分（自动兜底）" if is_zh(lang) else "Unscored (auto fallback)"
+            )
             c["score_source"] = "fallback"
             stats["fallback"] += 1
         else:

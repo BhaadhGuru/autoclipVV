@@ -1999,7 +1999,13 @@ def _posts_for(project_id, items, cache):
                 and value.get('origin') in ('subtitle-highlight', 'visual-highlight')):
             # The original-format publish card shares the reviewed clip title.
             # Platform adaptations keep their own language and length contracts.
-            posts['original']['title'] = post_copy.fallback(value['title'], 'original')['title']
+            orig_lang = packaging.effective_audience_language(
+                post_copy.RULES['original'].language,
+                packaging.source_language(lines),
+                burned_language=cache.get('burned_language'),
+                requested_language=value.get('language'),
+            )
+            posts['original']['title'] = post_copy.fallback(value['title'], 'original', language=orig_lang)['title']
         with completed_lock:
             completed[key] = posts
 

@@ -1,0 +1,126 @@
+{
+  "items": [
+    {
+      "id": "c-98724728d5d847c9acf5a1300bedf352",
+      "project_id": "proj_short_highlights_1s",
+      "attempt_id": "t-967d8a73ac4d4ae28eaa543ae6322332",
+      "created_at": "2026-12-10T14:39:21+00:00",
+      "updated_at": "2026-12-10T14:39:21+00:00",
+      "status": "queued",
+      "epoch": 0,
+      "consent_version": "2026-11-18.1",
+      "explicit": false,
+      "save_local": false,
+      "disposition": "upload",
+      "version": 1,
+      "manifest": {
+        "schema": "autoclip.support_manifest/1",
+        "purpose": "troubleshooting_and_product_improvement",
+        "not_for_training": true,
+        "consent_text_version": "2026-11-18.1",
+        "runtime": {
+          "app_version": "1.7.0",
+          "os": "windows",
+          "arch": "x86_64",
+          "runtime": "python"
+        },
+        "attempt": {
+          "attempt_id": "t-967d8a73ac4d4ae28eaa543ae6322332",
+          "flow_id": "t-986432522bc346e7b58aa7654108531c",
+          "sequence": 1,
+          "kind": "generation",
+          "trigger": "initial",
+          "state": "partial",
+          "error_code": "validation",
+          "failure_stage": "production"
+        },
+        "run": {
+          "provider": "deepseek",
+          "config_source": "preset",
+          "llm_calls": 0,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "retry_count": 0,
+          "degrade_count": 0,
+          "billable_calls_before_failure": 0,
+          "duration_ms": 0,
+          "platform_count": 1
+        },
+        "media_facts": {},
+        "log_lines": [],
+        "limits": {
+          "manifest_max_bytes": 262144,
+          "subtitle_max_bytes": 2097152,
+          "excerpt_max_bytes": 209715200,
+          "original_max_bytes": 2147483648,
+          "approval": "pending"
+        }
+      },
+      "files": [],
+      "attempts": 0,
+      "upload": {},
+      "idempotency_key": "a4a23a39cfba3eb47bfd870665f43f599f27e15457d836150066d94ba86b15a9"
+    },
+    {
+      "id": "c-02c5407d51684cb4b34c6705fd7170bc",
+      "project_id": "proj_short_highlights_1s",
+      "attempt_id": "t-1b320f9af7084474a58c73e351ad6d98",
+      "created_at": "2026-12-10T14:40:35+00:00",
+      "updated_at": "2026-12-10T14:40:35+00:00",
+      "status": "queued",
+      "epoch": 0,
+      "consent_version": "2026-11-18.1",
+      "explicit": false,
+      "save_local": false,
+      "disposition": "upload",
+      "version": 1,
+      "manifest": {
+        "schema": "autoclip.support_manifest/1",
+        "purpose": "troubleshooting_and_product_improvement",
+        "not_for_training": true,
+        "consent_text_version": "2026-11-18.1",
+        "runtime": {
+          "app_version": "1.7.0",
+          "os": "windows",
+          "arch": "x86_64",
+          "runtime": "python"
+        },
+        "attempt": {
+          "attempt_id": "t-1b320f9af7084474a58c73e351ad6d98",
+          "flow_id": "t-b5a7930575ab434ea43348b8df74ea64",
+          "sequence": 1,
+          "kind": "generation",
+          "trigger": "initial",
+          "state": "partial",
+          "error_code": "validation",
+          "failure_stage": "production"
+        },
+        "run": {
+          "provider": "deepseek",
+          "config_source": "preset",
+          "llm_calls": 0,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "retry_count": 0,
+          "degrade_count": 0,
+          "billable_calls_before_failure": 0,
+          "duration_ms": 16,
+          "platform_count": 1
+        },
+        "media_facts": {},
+        "log_lines": [],
+        "limits": {
+          "manifest_max_bytes": 262144,
+          "subtitle_max_bytes": 2097152,
+          "excerpt_max_bytes": 209715200,
+          "original_max_bytes": 2147483648,
+          "approval": "pending"
+        }
+      },
+      "files": [],
+      "attempts": 0,
+      "upload": {},
+      "idempotency_key": "2c7ed496a525b1c1afc39ff2d8ce51ce7be2e2069b8ccc354d0410f4693f6a26"
+    }
+  ]
+}

@@ -598,6 +598,51 @@ def clear_thinking_param_rejection_cache() -> None:
         _THINKING_PARAM_REJECTED.clear()
 
 
+def _is_ollama_endpoint(base_url: Optional[str]) -> bool:
+    if not is_local_url(base_url):
+        return False
+    from urllib.parse import urlparse
+    try:
+        parsed = urlparse((base_url or "").strip())
+    except ValueError:
+        return False
+    return parsed.port == 11434 or "ollama" in (parsed.hostname or "").lower()
+
+
+def _ollama_context_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
+    """Pass explicit ``num_ctx`` (default 16384, up to 32768) for local Ollama endpoints.
+
+    Prevents Ollama's 4096-token cold default from silently truncating long podcast/interview
+    transcripts or triggering 400 context errors. If a non-Ollama server on port 11434 rejects
+    ``options``, OpenAIProvider.call() strips ``options`` and retries once.
+    """
+    if not _is_ollama_endpoint(base_url):
+        return request
+    from backend.core.local_presets import resolve_ollama_num_ctx
+
+    guarded = dict(request)
+    extra = dict(guarded.get("extra_body") or {})
+    options = dict(extra.get("options") or {}) if isinstance(extra.get("options"), dict) else {}
+    if "num_ctx" not in options:
+        options["num_ctx"] = resolve_ollama_num_ctx()
+    extra["options"] = options
+    guarded["extra_body"] = extra
+    return guarded
+
+
+def _strip_ollama_options_extra_body(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    extra = payload.get("extra_body")
+    if not isinstance(extra, dict) or "options" not in extra:
+        return None
+    cleaned = dict(payload)
+    stripped_extra = {k: v for k, v in extra.items() if k != "options"}
+    if stripped_extra:
+        cleaned["extra_body"] = stripped_extra
+    else:
+        cleaned.pop("extra_body", None)
+    return cleaned
+
+
 def _ollama_thinking_chat_kwargs(base_url: Optional[str], request: Dict[str, Any]) -> Dict[str, Any]:
     """Disable default deep thinking on local Ollama hybrid models (Qwen3/3.5, Gemma4) for structured JSON steps.
 
@@ -809,16 +854,32 @@ class OpenAIProvider(LLMProvider):
             model = self.request_model()
             full_input = self._build_full_input(prompt, input_data)
             from backend.core.custom_request_options import apply_chat_options
-            payload = token_param_kwargs(model, self.base_url, _ollama_thinking_chat_kwargs(self.base_url, guarded_chat_kwargs(self.base_url, apply_chat_options({
-                "model": model,
-                "messages": [{"role": "user", "content": full_input}],
-                **{key: value for key, value in kwargs.items() if key != "stream"},
-            }, getattr(self, 'kwargs', {})))))
+            payload = token_param_kwargs(
+                model,
+                self.base_url,
+                _ollama_context_chat_kwargs(
+                    self.base_url,
+                    _ollama_thinking_chat_kwargs(
+                        self.base_url,
+                        guarded_chat_kwargs(
+                            self.base_url,
+                            apply_chat_options({
+                                "model": model,
+                                "messages": [{"role": "user", "content": full_input}],
+                                **{key: value for key, value in kwargs.items() if key != "stream"},
+                            }, getattr(self, 'kwargs', {})),
+                        ),
+                    ),
+                ),
+            )
             # A long think used to die on a silent socket. Stream when the host
             # can; a refusal or a single JSON body is assembled the same way.
             payload["stream"] = True
+            from contextlib import nullcontext
             from backend.core.llm_stream import collect_sdk, create_openai_chat
             from backend.core.llm_usage import current_stage
+            from backend.services.concurrency_manager import acquire_local_gpu_slot
+            gpu_guard = acquire_local_gpu_slot("ollama") if is_local_url(self.base_url) else nullcontext()
             request_timeout = _budget_request_timeout(LLM_READ_TIMEOUT_SEC)
             client = self.client
             if request_timeout is not None and current_stage() == 'packaging':
@@ -827,92 +888,96 @@ class OpenAIProvider(LLMProvider):
                 client = client.with_options(max_retries=0)
             effective_payload = payload
             stripped_thinking = False
-            try:
-                response = create_openai_chat(
-                    client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
-            except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 or stale-proxy connection once
-                if _should_retry_direct_without_proxy(error, self.base_url) and not getattr(self, "kwargs", {}).get("http_headers"):
-                    try:
-                        import openai
-                        direct_http = _openai_http_client(trust_env=False)
-                        direct_kwargs = {
-                            "api_key": self.api_key,
-                            "max_retries": 0,
-                            "timeout": _openai_timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC),
-                            "http_client": direct_http,
-                        }
-                        if self.base_url:
-                            direct_kwargs["base_url"] = self.base_url
-                        direct_client = openai.OpenAI(**direct_kwargs)
-                        logger.info("系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(model))
-                        response = create_openai_chat(
-                            direct_client,
-                            payload,
-                            _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                            lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                        )
-                    except Exception:
-                        raise error from None
-                else:
-                    retry_payload = None
-                    if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
-                            and asks_for_max_completion_tokens(error):
-                        retry_payload = to_max_completion_tokens(payload)
-                        logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
-                    elif (
-                        getattr(error, "status_code", None) == 400
-                        and "response_format" in payload
-                        and _rejects_response_format_400(error)
-                    ):
-                        retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                        logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
-                    elif getattr(error, "status_code", None) == 400 and (
-                        _strip_thinking_extra_body(payload) is not None
-                        or _rejects_thinking_param(error)
-                        or is_local_url(self.base_url)
-                    ):
-                        retry_payload = _strip_thinking_extra_body(payload)
-                        if retry_payload is not None:
-                            stripped_thinking = True
-                            logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
-                        elif is_local_url(self.base_url) and payload.get("stream") is True:
-                            retry_payload = {**payload, "stream": False}
-                            logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
-                        elif is_local_url(self.base_url) and "response_format" in payload:
-                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                            logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
-                    if retry_payload is None:
-                        raise
-                    # The manager reserved the first SDK call, not this compatibility
-                    # resend. Reserve its SDK retries too before issuing another request.
-                    from backend.core.llm_degrade import consume_chunk_call
-                    if not consume_chunk_call():
-                        raise
-                    effective_payload = retry_payload
-                    try:
-                        response = create_openai_chat(
-                            client, effective_payload,
-                            _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
-                            lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
-                    except Exception as retry_err:
-                        if (
-                            stripped_thinking
-                            and is_local_url(self.base_url)
-                            and getattr(retry_err, "status_code", None) == 400
-                            and effective_payload.get("stream") is True
-                            and consume_chunk_call()
+            with gpu_guard:
+                try:
+                    response = create_openai_chat(
+                        client, payload, request_timeout, lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+                except Exception as error:  # noqa: BLE001 - retry targeted HTTP 400 or stale-proxy connection once
+                    if _should_retry_direct_without_proxy(error, self.base_url) and not getattr(self, "kwargs", {}).get("http_headers"):
+                        try:
+                            import openai
+                            direct_http = _openai_http_client(trust_env=False)
+                            direct_kwargs = {
+                                "api_key": self.api_key,
+                                "max_retries": 0,
+                                "timeout": _openai_timeout(LLM_READ_TIMEOUT_SEC, connect=LLM_CONNECT_TIMEOUT_SEC),
+                                "http_client": direct_http,
+                            }
+                            if self.base_url:
+                                direct_kwargs["base_url"] = self.base_url
+                            direct_client = openai.OpenAI(**direct_kwargs)
+                            logger.info("系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(model))
+                            response = create_openai_chat(
+                                direct_client,
+                                payload,
+                                _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                                lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                            )
+                        except Exception:
+                            raise error from None
+                    else:
+                        retry_payload = None
+                        if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
+                                and asks_for_max_completion_tokens(error):
+                            retry_payload = to_max_completion_tokens(payload)
+                            logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                        elif (
+                            getattr(error, "status_code", None) == 400
+                            and "response_format" in payload
+                            and _rejects_response_format_400(error)
                         ):
-                            logger.info("本地接口移除思考参数后仍返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
-                            effective_payload = {**effective_payload, "stream": False}
+                            retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                            logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
+                        elif getattr(error, "status_code", None) == 400 and (
+                            _strip_thinking_extra_body(payload) is not None
+                            or _rejects_thinking_param(error)
+                            or is_local_url(self.base_url)
+                        ):
+                            retry_payload = _strip_thinking_extra_body(payload)
+                            if retry_payload is not None:
+                                stripped_thinking = True
+                                logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                            elif is_local_url(self.base_url) and _strip_ollama_options_extra_body(payload) is not None:
+                                retry_payload = _strip_ollama_options_extra_body(payload)
+                                logger.info("本地接口返回 400，移除 options.num_ctx 后重试一次 (%s)", sanitize_model(model))
+                            elif is_local_url(self.base_url) and payload.get("stream") is True:
+                                retry_payload = {**payload, "stream": False}
+                                logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                            elif is_local_url(self.base_url) and "response_format" in payload:
+                                retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
+                                logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
+                        if retry_payload is None:
+                            raise
+                        # The manager reserved the first SDK call, not this compatibility
+                        # resend. Reserve its SDK retries too before issuing another request.
+                        from backend.core.llm_degrade import consume_chunk_call
+                        if not consume_chunk_call():
+                            raise
+                        effective_payload = retry_payload
+                        try:
                             response = create_openai_chat(
                                 client, effective_payload,
                                 _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
                                 lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
-                        else:
-                            raise
-                    if stripped_thinking:
-                        record_thinking_param_rejection(self.base_url, model)
-            collected = collect_sdk(response)
+                        except Exception as retry_err:
+                            if (
+                                stripped_thinking
+                                and is_local_url(self.base_url)
+                                and getattr(retry_err, "status_code", None) == 400
+                                and effective_payload.get("stream") is True
+                                and consume_chunk_call()
+                            ):
+                                logger.info("本地接口移除思考参数后仍返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                                effective_payload = {**effective_payload, "stream": False}
+                                response = create_openai_chat(
+                                    client, effective_payload,
+                                    _budget_request_timeout(LLM_READ_TIMEOUT_SEC),
+                                    lambda: _budget_request_timeout(LLM_READ_TIMEOUT_SEC))
+                            else:
+                                raise
+                        if stripped_thinking:
+                            record_thinking_param_rejection(self.base_url, model)
+                collected = collect_sdk(response)
             # Some OpenAI-compatible gateways (e.g. PoYo) accept stream=true with HTTP 200
             # but immediately close an empty SSE stream in <500ms. Retry once non-streaming
             # while keeping the corrected payload and job deadline watchdog intact.

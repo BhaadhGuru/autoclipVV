@@ -20,10 +20,15 @@ class UnifiedStorageManager:
         初始化统一存储管理器
         
         Args:
-            project_root: 项目根目录，如果为None则自动检测
+            project_root: 项目根目录，如果为None则自动检测并遵循 AUTOCLIP_DATA_DIR
         """
-        self.project_root = project_root or self._get_project_root()
-        self.data_dir = self.project_root / "data"
+        from backend.core import path_utils
+        if project_root is not None:
+            self.project_root = Path(project_root)
+            self.data_dir = self.project_root / "data"
+        else:
+            self.project_root = path_utils.get_project_root()
+            self.data_dir = path_utils.get_data_directory()
         self.output_dir = self.data_dir / "output"
         
         # 确保关键目录存在

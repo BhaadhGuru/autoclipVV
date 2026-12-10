@@ -222,13 +222,22 @@ class ModelListResult:
         return payload
 
 
+LOCAL_PRIMARY_MODELS: Dict[str, List[str]] = {
+    "ollama": ["qwen2.5:14b", "qwen2.5:7b"],
+}
+
+
 def curated_models(provider: Optional[str] = None) -> List[str]:
     if not provider:
         return [name for names in CURATED_MODELS.values() for name in names]
+    if provider in LOCAL_PRIMARY_MODELS:
+        return list(LOCAL_PRIMARY_MODELS[provider])
     return list(CURATED_MODELS.get(provider, []))
 
 
 def default_model_for(provider: str) -> str:
+    if provider in LOCAL_PRIMARY_MODELS:
+        return LOCAL_PRIMARY_MODELS[provider][0]
     return DEFAULT_MODELS.get(provider, "qwen-plus")
 
 

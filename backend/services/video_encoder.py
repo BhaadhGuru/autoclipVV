@@ -23,9 +23,11 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 SOFTWARE = 'libx264'
+HEVC_SOFTWARE = 'libx265'
 _PROBE_TIMEOUT_SECONDS = 6
 _lock = threading.Lock()
 _chosen: str | None = None
+_chosen_hevc: str | None = None
 _broken: set[str] = set()
 
 
@@ -42,7 +44,8 @@ def _default_cache_path() -> Path:
         from backend.core.desktop_config import get_desktop_data_dir
         base = Path(get_desktop_data_dir())
     except Exception:  # noqa: BLE001
-        base = Path(os.getenv('AUTOCLIP_DATA_DIR', str(Path.home() / 'Library/Application Support/AutoClip')))
+        from backend.core.path_utils import get_data_directory
+        base = get_data_directory()
     return base / 'encoder_probe_cache.json'
 
 
@@ -94,6 +97,32 @@ def _write_cache(cache_path: Path, fingerprint: dict, chosen: str, broken: set[s
             tmp.unlink(missing_ok=True)
     except OSError as exc:
         logger.debug('Skipping encoder probe cache write: %s', exc)
+
+
+def _hevc_candidates() -> list[str]:
+    if sys.platform == 'darwin':
+        return ['hevc_videotoolbox']
+    return ['hevc_nvenc', 'hevc_qsv', 'hevc_amf']
+
+
+def hevc_encoder() -> str:
+    """Cached HEVC hardware encoder (hevc_nvenc / hevc_qsv / hevc_amf / hevc_videotoolbox) or libx265."""
+    global _chosen_hevc
+    if os.getenv('AUTOCLIP_VIDEO_ENCODER', '').strip().lower() in ('x264', 'libx264', 'x265', 'libx265', 'software'):
+        return HEVC_SOFTWARE
+    with _lock:
+        if _chosen_hevc is not None and _chosen_hevc not in _broken:
+            return _chosen_hevc
+        from backend.utils.ffmpeg_utils import get_ffmpeg_path
+        ffmpeg = get_ffmpeg_path()
+        _chosen_hevc = next((name for name in _hevc_candidates() if name not in _broken and _works(ffmpeg, name)), HEVC_SOFTWARE)
+        logger.info('HEVC video encoder: %s', _chosen_hevc)
+        return _chosen_hevc
+
+
+def hevc_args(width: int, height: int, name: str | None = None, *, fps: int = 30) -> list[str]:
+    """HEVC codec arguments using cached hardware encoder when available."""
+    return _args(name or hevc_encoder(), width, height, fps=fps)
 
 
 def _candidates() -> list[str]:
@@ -242,6 +271,16 @@ def _args(name: str, width: int, height: int, *, rate: int | None = None, fps: i
         return ['-c:v', name, '-preset', 'medium', '-global_quality', '21', *vbr, '-pix_fmt', 'nv12']
     if name == 'h264_amf':
         return ['-c:v', name, '-quality', 'balanced', '-rc', 'vbr_peak', *vbr, '-pix_fmt', 'yuv420p']
+    if name == 'hevc_nvenc':
+        return ['-c:v', name, '-preset', 'p4', '-rc', 'vbr', '-cq', '23', *vbr, '-pix_fmt', 'yuv420p']
+    if name == 'hevc_videotoolbox':
+        return ['-c:v', name, *vbr, '-pix_fmt', 'yuv420p']
+    if name == 'hevc_qsv':
+        return ['-c:v', name, '-preset', 'medium', '-global_quality', '23', *vbr, '-pix_fmt', 'nv12']
+    if name == 'hevc_amf':
+        return ['-c:v', name, '-quality', 'balanced', '-rc', 'vbr_peak', *vbr, '-pix_fmt', 'yuv420p']
+    if name == HEVC_SOFTWARE:
+        return ['-c:v', HEVC_SOFTWARE, '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p']
     return software
 
 

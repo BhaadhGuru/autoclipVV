@@ -243,6 +243,25 @@ def long_form_minimum(strategy_ids: Iterable[str]) -> tuple[int | None, str]:
     return max(seconds), "、".join(labels)
 
 
+def effective_language_for_strategy(
+    strategy_id: str,
+    *,
+    requested_language: str | None = None,
+    source_language: str = "other",
+    burned_language: str | None = None,
+) -> str:
+    """Resolve output language for a strategy, honoring explicit/configured overrides over platform defaults."""
+    from backend.services.studio.packaging import effective_audience_language
+
+    strategy = platform_strategy(strategy_id)
+    return effective_audience_language(
+        strategy.audience_language,
+        source_language,
+        burned_language=burned_language,
+        requested_language=requested_language,
+    )
+
+
 def incompatible_transport_platforms(strategy_id: str, platforms: Iterable[str]) -> list[str]:
     """Return upload targets that cannot receive a completed variant of this strategy."""
     if platform_strategy(strategy_id).aspect == "portrait":

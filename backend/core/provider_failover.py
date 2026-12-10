@@ -113,8 +113,15 @@ def backup_analysis_connections(
     active_provider: str | None = None,
     max_hops: int = MAX_CROSS_PROVIDER_HOPS,
 ) -> list[BackupCandidate]:
-    """Return ordered verified backup analysis connections: certified cloud -> other cloud -> local."""
+    """Return ordered verified backup analysis connections: certified cloud -> other cloud -> local.
+
+    When air-gapped local-only mode is enabled, or when the active primary connection is local
+    (Ollama / LM Studio / local URL) without explicit ``AUTOCLIP_ALLOW_CLOUD_FAILOVER=1``,
+    cloud connections are excluded so a busy local model never silently fails over to cloud APIs.
+    """
+    import os
     from backend.core.llm_providers import is_local_url
+    from backend.core.local_presets import is_local_only_mode
 
     if settings is None:
         return []
@@ -125,6 +132,18 @@ def backup_analysis_connections(
     active_id = (active_connection_id or '').strip()
     if not active_id and getattr(settings, 'analysis', None) is not None:
         active_id = str(getattr(settings.analysis, 'connection_id', '') or '').strip()
+
+    allow_cloud_failover = os.getenv('AUTOCLIP_ALLOW_CLOUD_FAILOVER', '').strip().lower() in ('1', 'true', 'yes', 'on')
+    active_slug = (active_provider or '').strip().lower()
+    active_is_local = active_slug in _LOCAL_PROVIDERS
+    if not active_is_local and active_id:
+        for conn in connections:
+            if str(getattr(conn, 'id', '') or '').strip() == active_id:
+                c_slug = (getattr(conn, 'catalog_provider_id', '') or getattr(conn, 'provider', '') or '').strip().lower()
+                c_url = (getattr(conn, 'base_url', '') or '').strip()
+                active_is_local = c_slug in _LOCAL_PROVIDERS or is_local_url(c_url)
+                break
+    forbid_cloud = is_local_only_mode() or (active_is_local and not allow_cloud_failover)
 
     found: list[BackupCandidate] = []
     seen_ids: set[str] = set()
@@ -144,6 +163,8 @@ def backup_analysis_connections(
         slug = (getattr(conn, 'catalog_provider_id', '') or getattr(conn, 'provider', '') or '').strip().lower()
         base_url = (getattr(conn, 'base_url', '') or '').strip()
         is_local = slug in _LOCAL_PROVIDERS or is_local_url(base_url)
+        if forbid_cloud and not is_local:
+            continue
         if is_local:
             tier = 2
         elif slug in _CERTIFIED_PROVIDERS:

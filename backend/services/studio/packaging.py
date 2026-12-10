@@ -98,6 +98,24 @@ PROMPT = (
     'bold（强观点、冲突、爆点）、warm（真诚、感动、个人经历）、playful（轻松、幽默、有趣）。'
 )
 
+PROMPT_EN = (
+    'You are a short-form video packaging editor. Using `lines` (chronological source subtitles with line `id`s), '
+    'produce structured packaging strictly as raw JSON:\n'
+    '{"title_lines":["...","..."],"accent_line":1,"segments":[{"from":0,"to":2,"text":"..."}],'
+    '"speakers":[{"line":0,"name":"...","role":"..."}],"tags":[{"line":0,"text":"..."}],'
+    '"highlights":[{"line":0,"word":"..."}]}\n'
+    'Rules:\n'
+    '- Write `title_lines` strictly in `audience_language` (1-2 complete lines, each <= `title_limit` chars, grounded, no markdown/HTML; zero Chinese/Japanese characters when `audience_language` is "en").\n'
+    '- `accent_line` is the emphasized title line index (0 or 1).\n'
+    '- `segments`: when `translate` is true, regroup `lines` into contiguous non-overlapping complete sentences covering every line id 0..last_line_id (1-2 sentences, <= 4 lines per segment) translated naturally into `audience_language`. Preserve every term in `protected_terms` verbatim. When `translate` is false, return `segments: []`.\n'
+    '- `speakers`: only people explicitly named in `lines` or `known_names`; use `audience_language` for `name` and `role` (leave `role` empty if uncertain; return [] if unsure).\n'
+    '- `tags`: when `template` is `interview_zh`, return 2-4 concise editorial callouts in `audience_language` (<= 30 chars in English, zero Chinese when `audience_language` is "en").\n'
+    '- `highlights`: return key single-word subtitle highlights (at most one every 3-4 lines) where `word` appears verbatim in that line\'s `text` and uses `audience_language`.\n'
+    '- `marks`: one entry per sentence {"line": id, "text": "short phrase", "speaker": "name"} where `text` is a contiguous substring of the cue text.\n'
+    '- Optionally include `deck` (<= 60 chars subtitle summary), `issue` (<= 60 chars show/date footer if known), and `mood` (one of calm, serious, bold, warm, playful).'
+)
+
+
 # Content looks: the mood decides which palettes and styles fit; a seed from the content picks
 # among them, so different clips look different while one clip looks the same on every platform.
 MOOD_LOOKS = {
@@ -155,12 +173,17 @@ def effective_audience_language(
 ) -> str:
     """Resolve the audience language for packaging, post copy, and titles.
 
-    An explicit user language override (`zh`, `en`, `ja`) always wins over the platform default.
-    Otherwise, keep Japanese on global English-default platforms unless burned English captions
-    already target English viewers.
+    An explicit user language override (`zh`, `en`, `ja`) or locked `output_language`
+    setting always wins over the platform default. Otherwise, keep Japanese on global
+    English-default platforms unless burned English captions already target English viewers.
     """
-    if requested_language in ('zh', 'en', 'ja'):
-        return requested_language
+    from backend.core.output_language import configured_output_language, normalize_language
+    req = normalize_language(requested_language)
+    if req in ('zh', 'en', 'ja'):
+        return req
+    locked = configured_output_language()
+    if locked in ('zh', 'en', 'ja'):
+        return locked
     if strategy_audience == 'en' and src == 'ja' and burned_language != 'en':
         return 'ja'
     return strategy_audience
@@ -463,7 +486,7 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
                 try:
                     checkpoint()
                     with buffered_completion() if retry_buffered else nullcontext():
-                        result = call(PROMPT, payload)
+                        result = call(PROMPT if audience == 'zh' else PROMPT_EN, payload)
                     checkpoint()
                 except JobDurationExceeded:
                     logger.warning('Packaging deadline phase=structured attempt=%d rows=%d elapsed_ms=%d',
@@ -479,7 +502,12 @@ def build_packaging(draft: dict[str, Any], lines: list[dict[str, Any]], strategy
             raise
         except (ValueError, TypeError) as error:
             logger.warning('Packaging response rejected phase=structured attempt=%d type=%s', attempt + 1, type(error).__name__)
-            payload = {**payload, 'previous_error': f'上一次返回不合格：{error}。请严格按规则重新返回。'}
+            retry_msg = (
+                f'上一次返回不合格：{error}。请严格按规则重新返回。'
+                if audience == 'zh'
+                else f'Previous response rejected: {error}. Strictly follow the required JSON schema and language rules.'
+            )
+            payload = {**payload, 'previous_error': retry_msg}
         except Exception as error:  # noqa: BLE001 - packaging must never block output
             logger.warning('Packaging fell back: %s', type(error).__name__)
             can_translate = False
@@ -504,9 +532,18 @@ def _translated_rows(lines: list[dict[str, Any]], audience: str, call, *, keep_o
     language = {'zh': '简体中文', 'en': 'English', 'ja': '日本語'}[audience]
     started = time.monotonic()
     try:
-        result = call(f'把 lines 逐条翻译成{language}，口语自然，不合并、不遗漏，不添加事实。'
-                      'protected_terms 中的原文专名和术语在译文中必须保留拼写，不猜测音译或改成地名。'
-                      '每个输入 id 必须恰好返回一次。返回 {"lines":[{"id":0,"text":"..."}]}',
+        prompt_text = (
+            f'把 lines 逐条翻译成{language}，口语自然，不合并、不遗漏，不添加事实。'
+            'protected_terms 中的原文专名和术语在译文中必须保留拼写，不猜测音译或改成地名。'
+            '每个输入 id 必须恰好返回一次。返回 {"lines":[{"id":0,"text":"..."}]}'
+            if audience == 'zh'
+            else (
+                f'Translate each entry in `lines` naturally into {language}. '
+                'Do not merge, omit, or add facts. Preserve every term in `protected_terms` verbatim. '
+                'Return every input `id` exactly once as JSON: {"lines":[{"id":0,"text":"..."}]}'
+            )
+        )
+        result = call(prompt_text,
                       {'protected_terms': protected_terms or [],
                        'lines': [{'id': i, 'text': line['text']} for i, line in enumerate(lines)]})
         checkpoint()
@@ -709,11 +746,11 @@ def _validated(result, lines, base, translate, burned, known_names, draft, avoid
             if index is not None and 0 < len(text) <= (TAG_LIMIT if audience == 'zh' else 30) and not foreign_for(audience, text):
                 tags.append({'at': lines[index]['start'] + .2, 'text': text})
     highlights = []
-    if base['template'] == 'podcast_en':
+    if base['template'] == 'podcast_en' or audience == 'en':
         for item in _items(result.get('highlights')):
             index, word = _line(item, lines), str(item.get('word') or '').strip()
             cue = next((c for c in cues if index is not None and c['lines'][0] <= index <= c['lines'][1]), None)
-            if cue and word and len(word) <= 30 and word.lower() in cue['text'].lower():
+            if cue and word and len(word) <= 30 and not foreign_for(audience, word) and word.lower() in cue['text'].lower():
                 highlights.append({'at': cue['start'], 'text': word})
     marks = _items(result.get('marks'))
     kept = speakers[:8]

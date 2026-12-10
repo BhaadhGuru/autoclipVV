@@ -210,8 +210,9 @@ class VideoEditor:
             是否成功
         """
         try:
-            # 创建临时目录
-            with tempfile.TemporaryDirectory() as temp_dir:
+            # 创建临时目录（落在项目数据盘 temp 下，不占 C 盘 AppData\Local\Temp）
+            from backend.core.path_utils import get_temp_directory
+            with tempfile.TemporaryDirectory(prefix='ac-edit-', dir=str(get_temp_directory()), ignore_cleanup_errors=True) as temp_dir:
                 temp_path = Path(temp_dir)
                 
                 # 提取所有片段

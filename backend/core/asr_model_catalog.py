@@ -16,7 +16,13 @@ MODELS = {
 DASHSCOPE_SYNC = frozenset(MODELS['dashscope'][:3])
 
 
+LOCAL_ASR_ENGINES = ('whisper_local', 'sensevoice_local')
+
+
 def adapter(provider, model):
+    from backend.core.local_presets import is_local_only_mode
+    if is_local_only_mode():
+        return None
     if provider == 'api88':
         return 'openai' if model == 'whisper-1' else None
     if provider == 'dashscope' and model in DASHSCOPE_SYNC:

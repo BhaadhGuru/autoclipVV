@@ -30,7 +30,8 @@ def wrap_title(text, capacity):
     return [line for line in lines if line]
 
 
-def title_layout(text, style, w, h):
+def title_layout(text, style, w, h, *, language=None):
+    from backend.core.output_language import is_zh, resolve_output_language
     text = ' '.join(text.split())
     if style == 'impact' and text.isascii(): text = text.upper()
     size = round(min(w * (.085 if style == 'impact' else .07), h * .105))
@@ -41,7 +42,13 @@ def title_layout(text, style, w, h):
         if len(lines) <= 3: break
         size -= 2
         if size < minimum:
-            raise UserFacingError('开头文字太长，请缩短后再导出（标题最多三行）')
+            lang = resolve_output_language(language, fallback='zh' if not text.isascii() else 'en')
+            msg = (
+                '开头文字太长，请缩短后再导出（标题最多三行）'
+                if is_zh(lang)
+                else 'Opening title is too long; please shorten it to fit within 3 lines.'
+            )
+            raise UserFacingError(msg)
     return lines, size
 
 
@@ -67,7 +74,8 @@ def fit_title_layout(text, style, w, h):
 
 
 def title_font(text, fallback):
-    if text.isascii():
+    from backend.core.output_language import has_cjk_or_kana
+    if not has_cjk_or_kana(text):
         paths = ['/System/Library/Fonts/Supplemental/Arial Bold.ttf',
                  'C:/Windows/Fonts/arialbd.ttf',
                  '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']

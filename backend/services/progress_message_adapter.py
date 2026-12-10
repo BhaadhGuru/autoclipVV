@@ -46,12 +46,14 @@ class ProgressMessageAdapter:
             progress = 0
         
         # 提取步骤名称
+        from backend.core.output_language import is_zh, ui_locale
+        default_step = "处理中" if is_zh(ui_locale(msg.get("locale") or msg.get("language"))) else "Processing"
         step_name = (
             msg.get("step_name") or 
             msg.get("phase") or 
             msg.get("current_step") or 
             msg.get("message") or
-            "处理中"
+            default_step
         )
         
         # 提取状态

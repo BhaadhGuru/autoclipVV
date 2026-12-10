@@ -4,6 +4,7 @@
 """
 
 import logging
+import os
 import threading
 import time
 from typing import Dict, Any, Optional, Callable
@@ -14,6 +15,42 @@ from datetime import datetime, timedelta
 from .exceptions import ConcurrentError, ErrorCode
 
 logger = logging.getLogger(__name__)
+
+
+def _gpu_concurrency_limit() -> int:
+    raw = os.getenv("AUTOCLIP_LOCAL_GPU_CONCURRENCY", "1").strip()
+    try:
+        return max(1, min(4, int(raw)))
+    except ValueError:
+        return 1
+
+
+_gpu_lock_guard = threading.Lock()
+_gpu_semaphore = threading.BoundedSemaphore(_gpu_concurrency_limit())
+_gpu_semaphore_limit = _gpu_concurrency_limit()
+
+
+@contextmanager
+def acquire_local_gpu_slot(role: str = "gpu"):
+    """Serialize heavy local GPU workloads (CUDA faster-whisper ASR vs Ollama qwen2.5:14b).
+
+    Prevents VRAM contention/OOM on single-GPU Windows workstations when ASR and local LLM
+    jobs are dispatched concurrently.
+    """
+    global _gpu_semaphore, _gpu_semaphore_limit
+    desired = _gpu_concurrency_limit()
+    with _gpu_lock_guard:
+        if desired != _gpu_semaphore_limit:
+            _gpu_semaphore = threading.BoundedSemaphore(desired)
+            _gpu_semaphore_limit = desired
+        sem = _gpu_semaphore
+    logger.debug("Acquiring local GPU VRAM slot for %s (limit=%d)", role, desired)
+    sem.acquire()
+    try:
+        yield
+    finally:
+        sem.release()
+        logger.debug("Released local GPU VRAM slot for %s", role)
 
 
 @dataclass

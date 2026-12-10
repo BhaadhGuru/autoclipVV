@@ -41,16 +41,27 @@ class ClipScorer:
     """内容评分器"""
     
     def __init__(self, prompt_files: Dict = None, metadata_dir: Path = None,
-                 scoring_backend: Optional[ScoringBackend] = None):
+                 scoring_backend: Optional[ScoringBackend] = None,
+                 output_language: Optional[str] = None):
         self.text_processor = TextProcessor()
         self.metadata_dir = Path(metadata_dir) if metadata_dir else None
-        
-        # 加载提示词
-        prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
-        with open(prompt_files_to_use['recommendation'], 'r', encoding='utf-8') as f:
-            self.recommendation_prompt = f.read()
+        from backend.core.output_language import is_zh, resolve_output_language
+        self.output_language = resolve_output_language(output_language, fallback="zh")
 
-        self.scoring_backend = scoring_backend if scoring_backend is not None else LLMScoringBackend(LLMClient(), self.recommendation_prompt)
+        # 加载提示词
+        if prompt_files is None and not is_zh(self.output_language):
+            from .prompts_en import scoring_prompt as _scoring_prompt_en
+            self.recommendation_prompt = _scoring_prompt_en(self.output_language)
+        else:
+            prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
+            with open(prompt_files_to_use['recommendation'], 'r', encoding='utf-8') as f:
+                self.recommendation_prompt = f.read()
+
+        self.scoring_backend = (
+            scoring_backend
+            if scoring_backend is not None
+            else LLMScoringBackend(LLMClient(), self.recommendation_prompt, output_language=self.output_language)
+        )
 
         from .quality import load_srt_chunks
         self._srt_entries = load_srt_chunks(self.metadata_dir) if self.metadata_dir else []
@@ -152,7 +163,8 @@ class ClipScorer:
         logger.info("评分结果已保存 count=%s", len(scored_clips))
 
 def run_step3_scoring(timeline_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None,
-                      scoring_backend: Optional[ScoringBackend] = None) -> List[Dict]:
+                      scoring_backend: Optional[ScoringBackend] = None,
+                      output_language: Optional[str] = None) -> List[Dict]:
     """
     运行Step 3: 内容评分与筛选
     
@@ -173,7 +185,7 @@ def run_step3_scoring(timeline_path: Path, metadata_dir: Path = None, output_pat
 
     from .quality import load_profile, select_clips, save_report
 
-    scorer = ClipScorer(prompt_files, metadata_dir=metadata_dir, scoring_backend=scoring_backend)
+    scorer = ClipScorer(prompt_files, metadata_dir=metadata_dir, scoring_backend=scoring_backend, output_language=output_language)
     scored_clips = scorer.score_clips(timeline_data)
 
     profile = load_profile(metadata_dir)

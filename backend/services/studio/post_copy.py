@@ -63,6 +63,50 @@ PROMPT = (
 )
 
 
+RULES_STYLE_EN = {
+    'douyin': 'Douyin: punchy hook title with contrast or tension; 1-2 sentence caption inviting comments',
+    'xiaohongshu': 'Xiaohongshu: practical note-style title with clear value; 2-4 brief paragraphs of takeaways',
+    'wechat_channels': 'WeChat Channels: shareable, grounded insight as title; 1-2 sentence summary naming speaker and takeaway',
+    'kuaishou': 'Kuaishou: direct, down-to-earth conclusion or contrast; concise caption with an engaging question',
+    'bilibili': 'Bilibili: informative title with speaker and core point; concise, restrained description',
+    'tiktok': 'TikTok: punchy hook as the title, one-line caption, casual tone',
+    'instagram_reels': 'Instagram Reels: hook line plus a short caption with one takeaway',
+    'youtube_shorts': 'YouTube Shorts: clear searchable title, short description naming the guest and topic',
+    'youtube_long': 'YouTube: descriptive searchable title; description summarises the segment and credits the source',
+    'x': 'X: sharp one-line takeaway as the title; concise post body under 240 chars with crisp framing',
+    'linkedin': 'LinkedIn: clear professional insight as the title; 2-3 short paragraphs distilling the takeaway for peers',
+    'threads': 'Threads: conversational opening line; short candid caption inviting replies',
+    'bluesky': 'Bluesky: direct, thoughtful hook; concise caption under 240 chars without clickbait',
+    'original': 'General: concise title summarizing the core insight; brief description',
+}
+
+PROMPT_EN = (
+    'You are a short-form social media editor. Based on the transcript `lines` and `title_hint`, '
+    'write publish-ready copy for every platform listed in `platforms`. '
+    '`rules` specifies each platform\'s required language, title character limit, description character limit, tag count range, and tone. '
+    'Requirements: stay strictly faithful to `lines`; never fabricate facts, statistics, or exaggerations; '
+    'write each platform\'s title, description, and tags strictly in that platform\'s required `language` '
+    '(when language is "en", emit zero Chinese/Japanese characters); '
+    'tags must omit `#` and name specific people, topics, or ideas from the clip (no generic filler tags); '
+    '`source` is the known programme/channel name—if `source` is empty, do not mention any source/show/channel, '
+    'do not insert empty brackets, and do not guess identities beyond facts explicitly stated in `lines`; '
+    'when `source` is empty, use only exact terms present in `lines` for tags (fewer tags is fine). '
+    'Return raw JSON only: {"posts":{"platform_id":{"title":"...","description":"...","tags":["..."]}}}'
+)
+
+
+def _style_for(platform: str, target_lang: str) -> str:
+    if target_lang != 'zh':
+        return RULES_STYLE_EN.get(platform, RULES_STYLE_EN['original'])
+    return RULES[platform].style
+
+
+def _prompt_for(platform_languages: dict[str, str]) -> str:
+    if platform_languages and all(lang != 'zh' for lang in platform_languages.values()):
+        return PROMPT_EN
+    return PROMPT
+
+
 def _clean(text: Any) -> str:
     import html
     return re.sub(r'\s+', ' ', re.sub(r'[*_`]+', '', html.unescape(str(text or '')))).strip()
@@ -229,11 +273,14 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
         from backend.services.studio.intelligence import text_json as call
     payload = {'title_hint': title, 'source': source, 'lines': text, 'platforms': platforms,
                'rules': {p: {'language': platform_languages[p], 'title_max': r.title_max, 'description_max': r.description_max,
-                             'tags': f'{r.tags[0]}-{r.tags[1]}', 'style': r.style} for p in platforms for r in [RULES[p]]}}
+                             'tags': f'{r.tags[0]}-{r.tags[1]}', 'style': _style_for(p, platform_languages[p])}
+                         for p in platforms for r in [RULES[p]]}}
+    system_prompt = _prompt_for(platform_languages)
+    all_non_zh = bool(platform_languages) and all(lang != 'zh' for lang in platform_languages.values())
     for attempt in range(2):
         reject_reason = ''
         try:
-            result = call(PROMPT, payload)
+            result = call(system_prompt, payload)
             raw, reject_reason = _extract_posts(result, platforms)
             if not isinstance(raw, dict):
                 raise ValueError(reject_reason or 'posts_missing')
@@ -263,6 +310,8 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
                     posts[platform] = {'title': post_title, 'description': description, 'tags': tags}
             if mixed and attempt == 0:
                 reject_reason = 'mixed_language_title'
+                if all_non_zh:
+                    raise UserFacingError(f'Titles for {", ".join(mixed)} must be in English with no Chinese characters')
                 raise UserFacingError(f'{"、".join(mixed)} 的标题必须是英文，不能有中文')
             return posts
         except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
@@ -273,7 +322,12 @@ def build_posts(title: str, lines: list[str], platforms: list[str], *, source: s
                 'Post copy rejected (attempt %d): error_type=%s reason=%s',
                 attempt + 1, type(error).__name__, reason,
             )
-            payload = {**payload, 'previous_error': f'上一次返回不合格：{error}。请严格按格式重新返回。'}
+            retry_note = (
+                f'Previous response rejected: {error}. Strictly follow the required JSON schema and language rules.'
+                if all_non_zh
+                else f'上一次返回不合格：{error}。请严格按格式重新返回。'
+            )
+            payload = {**payload, 'previous_error': retry_note}
         except Exception as error:  # noqa: BLE001 - transport/auth errors are not format repairs
             logger.warning('Post copy fell back: %s', type(error).__name__)
             break

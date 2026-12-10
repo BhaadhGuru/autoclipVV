@@ -518,7 +518,9 @@ def _encode_draft(
     partial = out_dir / f'{job_id}.part.mp4'
     ready = out_dir / f'{job_id}.ready.part.mp4'
     try:
-        with tempfile.TemporaryDirectory(prefix='ac-studio-render-', ignore_cleanup_errors=True) as temp:
+        from backend.core.path_utils import get_temp_directory
+        render_temp_root = get_temp_directory()
+        with tempfile.TemporaryDirectory(prefix='ac-studio-render-', dir=str(render_temp_root), ignore_cleanup_errors=True) as temp:
             folder = Path(temp)
             offsets = _output_offsets(draft)
             clip_total = (offsets[-1] + audio.scene_duration(draft.scenes[-1])) if draft.scenes else 0.0

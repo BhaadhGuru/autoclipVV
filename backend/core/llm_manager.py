@@ -239,6 +239,20 @@ class LLMManager:
             if isinstance(default_settings.get(field), str) and default_settings[field].strip()
         )
         self._apply_env_fallbacks(default_settings)
+        from backend.core.local_presets import (
+            DEFAULT_OLLAMA_BASE_URL,
+            DEFAULT_OLLAMA_MODEL,
+            is_local_model,
+            is_local_only_mode,
+        )
+        if is_local_only_mode(default_settings):
+            # Air-gapped local-first mode: unless the user already pointed at a local preset/URL,
+            # default directly to local Ollama qwen2.5:14b rather than DashScope/OpenAI cloud.
+            if not is_local_model(default_settings):
+                default_settings["llm_provider"] = "ollama"
+                default_settings["openai_base_url"] = default_settings.get("openai_base_url") or DEFAULT_OLLAMA_BASE_URL
+                if not default_settings.get("model_name") or default_settings.get("model_name") == "qwen-plus":
+                    default_settings["model_name"] = DEFAULT_OLLAMA_MODEL
         self._apply_local_preset(default_settings)
         self._apply_cloud_preset(default_settings)
         route_identity: Dict[str, Any] = {}
@@ -401,6 +415,16 @@ class LLMManager:
             from backend.core.gemini_transport import is_official_gemini
             if is_official_gemini(self.settings.get('connection_provider'), provider_kwargs.get('base_url', '')):
                 provider_type = ProviderType.GEMINI
+
+            from backend.core.local_presets import is_local_model, is_local_only_mode
+            if is_local_only_mode(self.settings) and not is_local_model(self.settings):
+                logger.warning(
+                    "Cloud provider %s blocked in local-only mode; enable cloud providers explicitly to use it.",
+                    provider_type.value,
+                )
+                self._init_error_type = "CloudProviderDisabledError"
+                self.current_provider = None
+                return
 
             # 自建 OpenAI 兼容服务（Ollama / vLLM 等）常常不需要 key，有 base_url 就够；
             # ChatGPT 订阅（SIWC）走 OS 钥匙串 OAuth Token，也不需要 api_key。

@@ -95,19 +95,30 @@ class _LocalAsyncResult:
         return False
 
 
+_desktop_executor = None
+
+
+def _get_desktop_executor():
+    global _desktop_executor
+    if _desktop_executor is None:
+        from concurrent.futures import ThreadPoolExecutor
+        max_workers = max(1, min(4, int(os.getenv("AUTOCLIP_DESKTOP_TASK_WORKERS", "2"))))
+        _desktop_executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="desktop-task")
+    return _desktop_executor
+
+
 class DesktopAwareTask(celery_app.Task):
     """桌面安装包里没有 Redis broker，生产 core.celery_app 又指向 redis://localhost。
 
     所有端点都用 `task.delay(...)` / `apply_async(...)` 派发任务，默认会把任务塞进
     Redis 队列 —— 桌面模式下没人消费，于是永远卡在 0%「初始化中」。
 
-    这里在桌面模式下把 apply_async 改成「在后台守护线程里同步执行 apply()」：
-    不依赖任何 broker，立即返回，进度照常写库供前端轮询。生产模式行为不变。
+    这里在桌面模式下把 apply_async 改成「在受控后台线程池里同步执行 apply()」：
+    不依赖任何 broker，立即返回，限制单机并发避免与本地 Whisper/Ollama 争抢 GPU/CPU。
     """
 
     def apply_async(self, args=None, kwargs=None, task_id=None, **options):
         if _is_desktop_mode():
-            import threading
             import uuid
 
             tid = task_id or str(uuid.uuid4())
@@ -123,7 +134,7 @@ class DesktopAwareTask(celery_app.Task):
                         f"桌面模式本地执行任务失败 {self.name} ({tid}): {exc}", exc_info=True
                     )
 
-            threading.Thread(target=_run, name=f"task-{self.name}", daemon=True).start()
+            _get_desktop_executor().submit(_run)
             return _LocalAsyncResult(tid)
 
         return super().apply_async(args=args, kwargs=kwargs, task_id=task_id, **options)

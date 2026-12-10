@@ -181,18 +181,34 @@ def text_of(value: Any) -> str:
 
 
 _TRAILING_DECORATION = re.compile(r"^(?:\s|```|[.。!！)）\"'’”`])*$")
+_THINK_BLOCK_RE = re.compile(r"<(?:think|thought|thinking)\b[^>]*>[\s\S]*?</(?:think|thought|thinking)>", re.IGNORECASE)
+_OPEN_THINK_TAG_RE = re.compile(r"<(?:think|thought|thinking)\b[^>]*>", re.IGNORECASE)
+_LEADING_FENCE_RE = re.compile(r"^\s*```(?:json|JSON)?\s*\n?")
+_TRAILING_FENCE_RE = re.compile(r"\n?\s*```\s*$")
+
+
+def strip_model_artifacts(text: str) -> str:
+    """Strip Qwen/reasoning thinking blocks and outer markdown code fences cleanly."""
+    if not text:
+        return ""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    cleaned = _OPEN_THINK_TAG_RE.sub("", cleaned).strip()
+    if cleaned.startswith("```"):
+        cleaned = _LEADING_FENCE_RE.sub("", cleaned, count=1)
+        cleaned = _TRAILING_FENCE_RE.sub("", cleaned, count=1)
+    return cleaned.strip()
 
 
 def _extract_json_from_reasoning(reasoning: str) -> str:
-    """Recover the last complete top-level JSON object when a thinking model writes only to reasoning_content.
+    """Recover the last complete top-level JSON object or array when a thinking model writes only to reasoning_content.
 
-    Only recovers when the JSON object is at the very end of the reasoning text (ignoring
+    Only recovers when the JSON payload is at the very end of the reasoning text (ignoring
     whitespace, closing markdown fences, or trivial punctuation). Any substantive trailing
     prose (self-correction, further reasoning, or prompt examples followed by analysis)
     causes recovery to decline cleanly instead of guessing via keyword lists.
     """
     text = (reasoning or "").strip()
-    if not text or "{" not in text:
+    if not text or ("{" not in text and "[" not in text):
         return ""
     decoder = json.JSONDecoder()
     candidates: list[tuple[int, int, str]] = []
@@ -213,14 +229,17 @@ def _extract_json_from_reasoning(reasoning: str) -> str:
                 in_string = False
             idx += 1
             continue
-        if open_braces == 0 and open_brackets == 0 and ch == "{":
+        if open_braces == 0 and open_brackets == 0 and ch in ("{", "["):
             try:
                 obj, end = decoder.raw_decode(text, idx)
             except ValueError:
-                open_braces += 1
+                if ch == "{":
+                    open_braces += 1
+                else:
+                    open_brackets += 1
                 idx += 1
                 continue
-            if isinstance(obj, dict):
+            if isinstance(obj, (dict, list)):
                 candidate = text[idx:end].strip()
                 if candidate:
                     candidates.append((idx, end, candidate))

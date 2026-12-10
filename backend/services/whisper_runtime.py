@@ -64,7 +64,8 @@ def _data_dir() -> Path:
         from backend.core.desktop_config import get_desktop_data_dir
         return Path(get_desktop_data_dir())
     except Exception:
-        return Path(os.getenv("AUTOCLIP_DATA_DIR", str(Path.home() / "Library/Application Support/AutoClip")))
+        from backend.core.path_utils import get_data_directory
+        return get_data_directory()
 
 
 def get_install_dir() -> Path:
@@ -77,6 +78,26 @@ def get_models_dir() -> Path:
     d = _data_dir() / "whisper-models"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def detect_cuda_available() -> bool:
+    """Return True if CTranslate2 reports at least one usable CUDA device."""
+    try:
+        ensure_on_path()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import ctranslate2
+        return int(ctranslate2.get_cuda_device_count()) > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def preferred_local_device() -> tuple[str, str]:
+    """Preferred local faster-whisper (device, compute_type): CUDA float16 when available, else CPU int8."""
+    if detect_cuda_available():
+        return "cuda", "float16"
+    return "cpu", "int8"
 
 
 def _install_error_path() -> Path:

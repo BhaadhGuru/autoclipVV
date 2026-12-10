@@ -12,11 +12,63 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from backend.core.provider_presets import get_catalog, resolve_provider_id
 from backend.core.provider_quality import public_fields
+
+DEFAULT_OLLAMA_MODEL = "qwen2.5:14b"
+DEFAULT_OLLAMA_NUM_CTX = 16384
+MIN_OLLAMA_NUM_CTX = 4096
+MAX_OLLAMA_NUM_CTX = 32768
+
+
+def resolve_ollama_num_ctx(requested: Optional[int] = None) -> int:
+    """Return the configured Ollama context window (default 16384, clamped to [4096, 32768])."""
+    for raw in (requested, os.getenv("AUTOCLIP_OLLAMA_NUM_CTX"), os.getenv("OLLAMA_CONTEXT_LENGTH")):
+        if raw is None or raw == "":
+            continue
+        try:
+            val = int(str(raw).strip())
+        except (TypeError, ValueError):
+            continue
+        if val > 0:
+            return max(MIN_OLLAMA_NUM_CTX, min(MAX_OLLAMA_NUM_CTX, val))
+    return DEFAULT_OLLAMA_NUM_CTX
+
+
+def _parse_bool_env(name: str) -> Optional[bool]:
+    raw = os.getenv(name)
+    if raw is None:
+        return None
+    val = raw.strip().lower()
+    if val in ("1", "true", "yes", "on"):
+        return True
+    if val in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
+def is_local_only_mode(settings: Optional[Mapping[str, Any]] = None) -> bool:
+    """True when air-gapped / zero-cloud routing is enforced via env or settings."""
+    env_local_only = _parse_bool_env("AUTOCLIP_LOCAL_ONLY")
+    if env_local_only is not None:
+        return env_local_only
+    env_allow_cloud = _parse_bool_env("AUTOCLIP_ALLOW_CLOUD_PROVIDERS")
+    if env_allow_cloud is not None:
+        return not env_allow_cloud
+    if isinstance(settings, Mapping):
+        if settings.get("local_only") is True:
+            return True
+        if settings.get("allow_cloud_providers") is False:
+            return True
+    return False
+
+
+def cloud_providers_allowed(settings: Optional[Mapping[str, Any]] = None) -> bool:
+    return not is_local_only_mode(settings)
 
 
 @dataclass(frozen=True)
@@ -28,6 +80,7 @@ class LocalPreset:
     docs_url: str
     hint: str
     context_hint: str = ""
+    default_num_ctx: int = DEFAULT_OLLAMA_NUM_CTX
 
 
 def _local_presets() -> Dict[str, LocalPreset]:
@@ -40,6 +93,7 @@ def _local_presets() -> Dict[str, LocalPreset]:
             docs_url=item.docs_url,
             hint=item.hint,
             context_hint=item.context_hint,
+            default_num_ctx=DEFAULT_OLLAMA_NUM_CTX if item.id == "ollama" else 0,
         )
         for item in get_catalog().providers.values()
         if item.local_compat_remap
@@ -47,6 +101,7 @@ def _local_presets() -> Dict[str, LocalPreset]:
 
 
 LOCAL_PRESETS: Dict[str, LocalPreset] = _local_presets()
+DEFAULT_OLLAMA_BASE_URL = LOCAL_PRESETS["ollama"].base_url if "ollama" in LOCAL_PRESETS else ""
 
 # 本机 / 局域网的其它 OpenAI 兼容服务（vLLM、llama.cpp server …）用这条通用提示。
 LOCAL_CONTEXT_HINT = get_catalog().local_context_hint
@@ -109,6 +164,7 @@ def presets_as_dicts() -> list[dict]:
             "docs_url": p.docs_url,
             "hint": p.hint,
             "context_hint": p.context_hint,
+            "default_num_ctx": p.default_num_ctx,
             **public_fields(p.key),
         })
     return rows

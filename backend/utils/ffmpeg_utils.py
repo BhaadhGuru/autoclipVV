@@ -10,16 +10,29 @@ FFmpeg 可执行路径解析工具
 应用外直接跑脚本时，桌面壳不会设置 AUTOCLIP_FFMPEG_PATH，所以要自己找到安装目录里的二进制。
 """
 
+import hashlib
 import importlib.util
 import logging
 import os
 import shutil
+import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 _reported_missing: set[str] = set()
+_locate_cache_lock = threading.Lock()
+_locate_cache: dict[tuple[str, tuple[Optional[str], ...], str, str], Optional[str]] = {}
+_audio_cache_lock = threading.Lock()
+_audio_cache: dict[tuple[str, int, int], Path] = {}
+
+
+def clear_ffmpeg_path_cache() -> None:
+    """Clear in-process ffmpeg/ffprobe lookup cache (primarily for tests)."""
+    with _locate_cache_lock:
+        _locate_cache.clear()
 
 
 def _resolve_from_env(var_names: list[str]) -> Optional[str]:
@@ -108,16 +121,83 @@ def _report_missing(name: str) -> None:
 
 
 def _locate(base: str, env_names: list[str]) -> Optional[str]:
+    env_vals = tuple(os.getenv(v) for v in env_names)
+    cache_key = (base, env_vals, os.getenv("PATH", ""), sys.executable)
+    with _locate_cache_lock:
+        if cache_key in _locate_cache:
+            cached = _locate_cache[cache_key]
+            if cached is None or os.path.exists(cached):
+                return cached
     env_path = _resolve_from_env(env_names)
+    found: Optional[str] = None
     if env_path:
-        return env_path
-    for candidate in bundled_candidates(base):
-        if candidate.is_file():
-            return str(candidate)
-    which = shutil.which(base)
-    if which:
-        return which
-    return None
+        found = env_path
+    else:
+        for candidate in bundled_candidates(base):
+            if candidate.is_file():
+                found = str(candidate)
+                break
+        if not found:
+            found = shutil.which(base)
+    with _locate_cache_lock:
+        _locate_cache[cache_key] = found
+    return found
+
+
+def extract_project_audio_16k(
+    video_path: Path | str,
+    *,
+    cache_dir: Path | None = None,
+    timeout: int = 300,
+) -> Path:
+    """Decode a project's audio once into a cached 16 kHz mono PCM WAV for ASR and silence detection.
+
+    Reuses the existing WAV whenever ``(resolved_path, size, mtime_ns)`` matches, preventing
+    repeated multi-pass audio decoding across ASR fallbacks and per-clip boundary scans.
+    """
+    src = Path(video_path).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f"Source media not found: {src}")
+    st = src.stat()
+    sig = (os.path.normcase(str(src)), st.st_size, st.st_mtime_ns)
+
+    with _audio_cache_lock:
+        existing = _audio_cache.get(sig)
+        if existing is not None and existing.is_file() and existing.stat().st_size > 44:
+            return existing
+
+    if cache_dir is None:
+        from backend.core.path_utils import get_temp_directory
+        cache_dir = get_temp_directory() / "audio_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha1(f"{sig[0]}|{sig[1]}|{sig[2]}".encode("utf-8")).hexdigest()[:16]
+    wav_path = cache_dir / f"{src.stem[:40]}_{digest}_16k.wav"
+    if wav_path.is_file() and wav_path.stat().st_size > 44:
+        with _audio_cache_lock:
+            _audio_cache[sig] = wav_path
+        return wav_path
+
+    tmp_wav = wav_path.with_suffix(".tmp.wav")
+    cmd = [
+        get_ffmpeg_path(),
+        "-hide_banner",
+        "-loglevel", "error",
+        "-i", str(src),
+        "-vn",
+        "-acodec", "pcm_s16le",
+        "-ar", "16000",
+        "-ac", "1",
+        "-y",
+        str(tmp_wav),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    if proc.returncode != 0 or not tmp_wav.is_file() or tmp_wav.stat().st_size <= 44:
+        tmp_wav.unlink(missing_ok=True)
+        raise RuntimeError(f"FFmpeg 16k WAV extraction failed (rc={proc.returncode}): {proc.stderr[-240:]}")
+    os.replace(tmp_wav, wav_path)
+    with _audio_cache_lock:
+        _audio_cache[sig] = wav_path
+    return wav_path
 
 
 def get_ffmpeg_path() -> str:

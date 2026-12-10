@@ -25,6 +25,7 @@ class AnalysisPreferences(BaseModel):
     # 选「智能 / 视觉」即同意这一步的视觉调用，设置页在卡片上写明花费；想完全不看画面就选字幕分析。
     analysis_mode: AnalysisMode = 'auto'
     allow_visual_screening: StrictBool | None = None
+    output_language: Literal['source', 'en', 'zh', 'ja'] | None = None
 
     @model_validator(mode='after')
     def subtitle_is_text_only(self):
@@ -34,6 +35,36 @@ class AnalysisPreferences(BaseModel):
         if self.analysis_mode == 'subtitle' and self.allow_visual_screening:
             raise UserFacingError('字幕分析不能启用视觉初筛')
         return self
+
+
+    def model_dump(self, *args, **kwargs):
+        data = super().model_dump(*args, **kwargs)
+        if data.get('output_language') is None:
+            data.pop('output_language', None)
+        return data
+
+
+def get_output_language() -> str | None:
+    """Return configured explicit output_language lock if set ('en'/'zh'/'ja'), else None."""
+    from backend.core.output_language import configured_output_language
+    return configured_output_language()
+
+
+def set_output_language(language: str | None) -> str | None:
+    """Persist an explicit output_language lock in analysis-preferences.json (None/'source' clears it)."""
+    from backend.core.output_language import normalize_language
+    norm = normalize_language(language)
+    if norm not in (None, 'source', 'en', 'zh', 'ja'):
+        raise UserFacingError(f'Unsupported output language: {language}')
+    current = load()
+    payload = current.model_dump()
+    if norm in ('en', 'zh', 'ja'):
+        payload['output_language'] = norm
+    else:
+        payload.pop('output_language', None)
+    with _lock:
+        _write_json(settings_path(), payload)
+    return norm if norm in ('en', 'zh', 'ja') else None
 
 
 def settings_path() -> Path:
@@ -49,8 +80,19 @@ def load() -> AnalysisPreferences:
     from backend.services import ai_model_settings as ai
     settings = ai.load()
     if settings:
+        # Preserve any saved output_language lock from analysis-preferences.json.
+        saved_lang = None
+        path = settings_path()
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding='utf-8'))
+                if isinstance(raw, dict) and raw.get('output_language') in ('source', 'en', 'zh', 'ja'):
+                    saved_lang = raw['output_language']
+            except Exception:  # noqa: BLE001
+                saved_lang = None
         return AnalysisPreferences(analysis_mode=settings.analysis_mode,
-                                   allow_visual_screening=settings.allow_visual_screening)
+                                   allow_visual_screening=settings.allow_visual_screening,
+                                   output_language=saved_lang)
     with _lock:
         path = settings_path()
         if not path.exists():

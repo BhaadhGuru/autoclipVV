@@ -296,14 +296,32 @@ def _snap_start(estimate: float, silences: SilenceFinder, *, inner: bool) -> flo
 
 
 def audio_silences(video, noise_db: int = -32, min_sec: float = 0.2) -> SilenceFinder:
-    """Silence intervals (absolute seconds) in a window of the source audio, via ffmpeg silencedetect."""
+    """Silence intervals (absolute seconds) in a window of the source audio, via ffmpeg silencedetect.
+
+    Caches decoded silence intervals per window (and reuses previously scanned super-windows) so
+    repeated boundary refinement across candidate clips does not spawn redundant FFmpeg passes.
+    """
     import subprocess
+    import threading
     from backend.services import render_limits
     from backend.utils.ffmpeg_utils import get_ffmpeg_path
 
+    cache_lock = threading.Lock()
+    # List of (scanned_lo, scanned_hi, intervals) for range-covering reuse within this project/session.
+    scanned: list[tuple[float, float, list[tuple[float, float]]]] = []
+
     def find(lo: float, hi: float) -> list[tuple[float, float]]:
-        lo = max(0.0, lo)
-        cmd = [get_ffmpeg_path(), '-hide_banner', '-nostats', *render_limits.input_args(), '-ss', f'{lo:.3f}', '-t', f'{max(0.5, hi - lo):.3f}',
+        lo = max(0.0, float(lo))
+        hi = max(lo + 0.5, float(hi))
+        with cache_lock:
+            for s_lo, s_hi, cached_intervals in scanned:
+                if s_lo <= lo + 1e-3 and s_hi >= hi - 1e-3:
+                    return [(a, b) for a, b in cached_intervals if b >= lo and a <= hi]
+
+        # Pad the scan slightly so adjacent start/end boundary snaps hit the same cached scan.
+        scan_lo = max(0.0, lo - 1.0)
+        scan_hi = hi + 1.0
+        cmd = [get_ffmpeg_path(), '-hide_banner', '-nostats', *render_limits.input_args(), '-ss', f'{scan_lo:.3f}', '-t', f'{max(0.5, scan_hi - scan_lo):.3f}',
                '-i', str(video), '-vn', '-af', f'silencedetect=noise={noise_db}dB:d={min_sec}', '-f', 'null', '-']
         cmd, priority = render_limits.low_priority(cmd)
         try:
@@ -320,11 +338,13 @@ def audio_silences(video, noise_db: int = -32, min_sec: float = 0.2) -> SilenceF
         out, begin = [], None
         for line in log.splitlines():
             if 'silence_start:' in line:
-                begin = lo + float(line.split('silence_start:')[1].split()[0])
+                begin = scan_lo + float(line.split('silence_start:')[1].split()[0])
             elif 'silence_end:' in line and begin is not None:
-                out.append((begin, lo + float(line.split('silence_end:')[1].split('|')[0])))
+                out.append((begin, scan_lo + float(line.split('silence_end:')[1].split('|')[0])))
                 begin = None
-        return out
+        with cache_lock:
+            scanned.append((scan_lo, scan_hi, out))
+        return [(a, b) for a, b in out if b >= lo and a <= hi]
 
     return find
 
@@ -336,6 +356,13 @@ BOUNDARY_PROMPT = (
     '可以向前或向后移动，但不要合并下一个话题。返回 JSON：{"start_line":0,"end_line":0,"reason":"..."}。'
 )
 
+BOUNDARY_PROMPT_EN = (
+    'You are an interview video editor. `lines` is a chronological transcript slice and `start_line`/`end_line` '
+    'mark the current clip boundaries. Adjust `start_line` and `end_line` so the clip begins at a complete '
+    'question or thought and ends cleanly when the answer or point finishes—never mid-sentence and never '
+    'trailing into the next topic. Return raw JSON only: {"start_line":0,"end_line":0,"reason":"..."}.'
+)
+
 
 def refine_with_model(rows: list[Row], start: float, end: float, call: Callable[[str, dict], dict], silences: SilenceFinder | None = None) -> tuple[float, float] | None:
     window = [(i, r) for i, r in enumerate(rows) if start - CONTEXT_BEFORE <= r[0] <= end + CONTEXT_AFTER]
@@ -345,8 +372,10 @@ def refine_with_model(rows: list[Row], start: float, end: float, call: Callable[
     first, last = _index_at(rows, start + 0.05), _index_at(rows, end - 0.05)
     if first not in ids or last not in ids:
         return None
-    result = call(BOUNDARY_PROMPT, {'lines': [{'id': n, 'text': r[2]} for n, (_, r) in enumerate(window)],
-                                    'start_line': ids[first], 'end_line': ids[last]})
+    from backend.core.output_language import is_zh, resolve_output_language
+    prompt = BOUNDARY_PROMPT if is_zh(resolve_output_language(fallback='zh')) else BOUNDARY_PROMPT_EN
+    result = call(prompt, {'lines': [{'id': n, 'text': r[2]} for n, (_, r) in enumerate(window)],
+                           'start_line': ids[first], 'end_line': ids[last]})
     s_id, e_id = (result or {}).get('start_line'), (result or {}).get('end_line')
     if not (isinstance(s_id, int) and isinstance(e_id, int) and 0 <= s_id <= e_id < len(window)):
         return None

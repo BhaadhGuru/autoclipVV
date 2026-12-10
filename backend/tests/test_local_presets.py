@@ -109,7 +109,7 @@ def test_manager_preset_uses_default_model_when_unset(fake_openai, tmp_path):
     settings = tmp_path / "settings.json"
     _write(settings, api_provider="ollama")  # api_model 仍是 dashscope 的默认 qwen-plus
     info = LLMManager(settings_file=settings).get_current_provider_info()
-    assert info["model"] == "qwen2.5:7b"
+    assert info["model"] == "qwen2.5:14b"
 
 
 def test_manager_env_provider_ollama(fake_openai, tmp_path, monkeypatch):

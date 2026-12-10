@@ -39,8 +39,15 @@ def get_data_directory() -> Path:
     if configured_data_dir:
         data_dir = Path(configured_data_dir).expanduser()
     elif is_desktop_mode():
-        app_dir = os.getenv("AUTOCLIP_APP_DIR", "~/Library/Application Support/AutoClip")
-        data_dir = Path(app_dir).expanduser()
+        app_dir = os.getenv("AUTOCLIP_APP_DIR")
+        if app_dir:
+            data_dir = Path(app_dir).expanduser()
+        elif os.name == "nt":
+            # On Windows workstations running from a project drive (e.g. E:\Projects\autoclip),
+            # keep heavy data/weights/renders on the project drive rather than C:\Users\...\AppData.
+            data_dir = get_project_root() / "data"
+        else:
+            data_dir = Path("~/Library/Application Support/AutoClip").expanduser()
     else:
         # 统一使用项目根目录下的data目录，与config.py保持一致
         data_dir = get_project_root() / "data"
@@ -106,8 +113,9 @@ def get_uploads_directory() -> Path:
     return uploads_dir
 
 def get_temp_directory() -> Path:
-    """获取临时目录"""
-    temp_dir = get_data_directory() / "temp"
+    """获取临时目录（优先 AUTOCLIP_TEMP_DIR，否则落在 data_dir/temp 下，不挤占系统盘 AppData）"""
+    configured_temp_dir = os.getenv("AUTOCLIP_TEMP_DIR")
+    temp_dir = Path(configured_temp_dir).expanduser() if configured_temp_dir else (get_data_directory() / "temp")
     temp_dir.mkdir(parents=True, exist_ok=True)
     return temp_dir
 

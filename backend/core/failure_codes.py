@@ -16,9 +16,41 @@ def error_code_pattern(): return re.compile(rf"^(?:http_[45][0-9]{{2}}|{'|'.join
 def require_code(code):
     if code in studio_codes() or code in download_codes() or _HTTP.fullmatch(code): return code
     raise ValueError(code)
+_EN_FALLBACK_MESSAGES = {
+    "missing_resource": "Required local media or resource file was not found.",
+    "disk": "Disk space is full or the output location is read-only.",
+    "frame_extract_failed": "Video rendering or frame extraction failed. Check FFmpeg and source media.",
+    "provider_error": "The AI model provider returned an error. Check your model settings and retry.",
+    "job_budget": "Processing exceeded the job time limit. Try shorter segments or a faster model.",
+    "transcription_empty": "Transcription produced no text. Check the audio track or ASR runtime.",
+    "unexpected": "An unexpected processing error occurred. Please retry.",
+    "unknown": "An unknown error occurred. Please retry.",
+}
+
+
 def messages(): return json.loads(Path(__file__).with_name("failure_messages.json").read_text(encoding="utf-8"))
 def sentence(code):
     table = messages(); return table.get(code) or table["unknown"]
+
+
+def localized_sentence(code: str, locale: str | None = None) -> str:
+    """Return a localized failure sentence while preserving the canonical failure_messages.json key catalog."""
+    from backend.core.output_language import is_zh, ui_locale
+    target = ui_locale(locale)
+    canonical = sentence(code)
+    if is_zh(target):
+        return canonical
+    # Prefer the repository's English frontend locale translation when available so all 42 codes stay in sync.
+    en_locale_path = Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n" / "locales" / "en.json"
+    if en_locale_path.is_file():
+        try:
+            en_table = json.loads(en_locale_path.read_text(encoding="utf-8"))
+            translated = en_table.get(canonical)
+            if isinstance(translated, str) and translated.strip():
+                return translated.strip()
+        except Exception:  # noqa: BLE001
+            pass
+    return _EN_FALLBACK_MESSAGES.get(code) or _EN_FALLBACK_MESSAGES["unknown"]
 def _omit(error):
     logger.warning("provider text omitted from UI (%s): %s", type(error).__name__, str(error)[:700])
 class UserFacingError(ValueError):

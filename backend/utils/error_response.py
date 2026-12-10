@@ -74,54 +74,93 @@ class ErrorResponse:
         details: Optional[Dict[str, Any]] = None,
         level: ErrorLevel = ErrorLevel.ERROR,
         request_id: Optional[str] = None,
-        timestamp: Optional[datetime] = None
+        timestamp: Optional[datetime] = None,
+        locale: Optional[str] = None,
     ):
         self.error_code = error_code
         self.message = message
-        self.user_message = user_message or self._get_user_friendly_message(error_code, message)
+        self.locale = locale
+        self.user_message = user_message or self._get_user_friendly_message(error_code, message, locale=locale)
         self.details = details or {}
         self.level = level
         self.request_id = request_id or str(uuid.uuid4())
         self.timestamp = timestamp or datetime.utcnow()
     
-    def _get_user_friendly_message(self, error_code: ErrorCode, message: str) -> str:
-        """获取用户友好的错误消息"""
-        friendly_messages = {
-            ErrorCode.UNKNOWN_ERROR: "发生了未知错误，请稍后重试",
-            ErrorCode.INTERNAL_SERVER_ERROR: "服务器内部错误，请稍后重试",
-            ErrorCode.SERVICE_UNAVAILABLE: "服务暂时不可用，请稍后重试",
+    def _get_user_friendly_message(self, error_code: ErrorCode, message: str, locale: Optional[str] = None) -> str:
+        """Return a locale-aware user-friendly error message (English by default unless locale is zh)."""
+        from backend.core.output_language import is_zh, ui_locale
+        if is_zh(ui_locale(locale)):
+            friendly_messages = {
+                ErrorCode.UNKNOWN_ERROR: "发生了未知错误，请稍后重试",
+                ErrorCode.INTERNAL_SERVER_ERROR: "服务器内部错误，请稍后重试",
+                ErrorCode.SERVICE_UNAVAILABLE: "服务暂时不可用，请稍后重试",
+                
+                ErrorCode.INVALID_REQUEST: "请求格式不正确，请检查后重试",
+                ErrorCode.MISSING_PARAMETER: "缺少必要参数，请检查请求",
+                ErrorCode.INVALID_PARAMETER: "参数格式不正确，请检查后重试",
+                ErrorCode.REQUEST_TOO_LARGE: "请求内容过大，请减少数据量后重试",
+                ErrorCode.UNSUPPORTED_MEDIA_TYPE: "不支持的文件格式，请选择支持的文件类型",
+                
+                ErrorCode.UNAUTHORIZED: "未授权访问，请先登录",
+                ErrorCode.FORBIDDEN: "权限不足，无法执行此操作",
+                ErrorCode.TOKEN_EXPIRED: "登录已过期，请重新登录",
+                ErrorCode.INVALID_CREDENTIALS: "认证信息无效，请检查后重试",
+                
+                ErrorCode.RESOURCE_NOT_FOUND: "请求的资源不存在",
+                ErrorCode.RESOURCE_ALREADY_EXISTS: "资源已存在，请使用其他名称",
+                ErrorCode.RESOURCE_CONFLICT: "资源冲突，请检查后重试",
+                
+                ErrorCode.VALIDATION_ERROR: "数据验证失败，请检查输入内容",
+                ErrorCode.PROCESSING_ERROR: "处理过程中发生错误，请重试",
+                ErrorCode.QUOTA_EXCEEDED: "超出使用限制，请稍后重试",
+                ErrorCode.RATE_LIMIT_EXCEEDED: "请求过于频繁，请稍后再试",
+                
+                ErrorCode.EXTERNAL_API_ERROR: "外部服务暂时不可用，请稍后重试",
+                ErrorCode.NETWORK_ERROR: "网络连接失败，请检查网络连接",
+                ErrorCode.TIMEOUT_ERROR: "请求超时，请重试",
+                
+                ErrorCode.FILE_NOT_FOUND: "文件不存在，请检查文件路径",
+                ErrorCode.FILE_TOO_LARGE: "文件过大，请选择较小的文件",
+                ErrorCode.UNSUPPORTED_FILE_FORMAT: "不支持的文件格式，请选择支持的文件类型",
+                ErrorCode.FILE_PROCESSING_ERROR: "文件处理失败，请检查文件内容",
+            }
+            return friendly_messages.get(error_code, message)
+
+        friendly_messages_en = {
+            ErrorCode.UNKNOWN_ERROR: "An unexpected error occurred. Please try again later.",
+            ErrorCode.INTERNAL_SERVER_ERROR: "Internal server error. Please try again later.",
+            ErrorCode.SERVICE_UNAVAILABLE: "Service temporarily unavailable. Please try again later.",
             
-            ErrorCode.INVALID_REQUEST: "请求格式不正确，请检查后重试",
-            ErrorCode.MISSING_PARAMETER: "缺少必要参数，请检查请求",
-            ErrorCode.INVALID_PARAMETER: "参数格式不正确，请检查后重试",
-            ErrorCode.REQUEST_TOO_LARGE: "请求内容过大，请减少数据量后重试",
-            ErrorCode.UNSUPPORTED_MEDIA_TYPE: "不支持的文件格式，请选择支持的文件类型",
+            ErrorCode.INVALID_REQUEST: "Invalid request format. Please check your input and retry.",
+            ErrorCode.MISSING_PARAMETER: "Missing required parameter. Please check the request.",
+            ErrorCode.INVALID_PARAMETER: "Invalid parameter format. Please check and retry.",
+            ErrorCode.REQUEST_TOO_LARGE: "Request payload is too large. Please reduce the size and retry.",
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE: "Unsupported media format. Please choose a supported file type.",
             
-            ErrorCode.UNAUTHORIZED: "未授权访问，请先登录",
-            ErrorCode.FORBIDDEN: "权限不足，无法执行此操作",
-            ErrorCode.TOKEN_EXPIRED: "登录已过期，请重新登录",
-            ErrorCode.INVALID_CREDENTIALS: "认证信息无效，请检查后重试",
+            ErrorCode.UNAUTHORIZED: "Unauthorized access. Please sign in first.",
+            ErrorCode.FORBIDDEN: "Insufficient permissions for this action.",
+            ErrorCode.TOKEN_EXPIRED: "Session expired. Please sign in again.",
+            ErrorCode.INVALID_CREDENTIALS: "Invalid credentials. Please check and retry.",
             
-            ErrorCode.RESOURCE_NOT_FOUND: "请求的资源不存在",
-            ErrorCode.RESOURCE_ALREADY_EXISTS: "资源已存在，请使用其他名称",
-            ErrorCode.RESOURCE_CONFLICT: "资源冲突，请检查后重试",
+            ErrorCode.RESOURCE_NOT_FOUND: "Requested resource was not found.",
+            ErrorCode.RESOURCE_ALREADY_EXISTS: "Resource already exists. Please choose another name.",
+            ErrorCode.RESOURCE_CONFLICT: "Resource conflict. Please check and retry.",
             
-            ErrorCode.VALIDATION_ERROR: "数据验证失败，请检查输入内容",
-            ErrorCode.PROCESSING_ERROR: "处理过程中发生错误，请重试",
-            ErrorCode.QUOTA_EXCEEDED: "超出使用限制，请稍后重试",
-            ErrorCode.RATE_LIMIT_EXCEEDED: "请求过于频繁，请稍后再试",
+            ErrorCode.VALIDATION_ERROR: "Validation failed. Please check the input data.",
+            ErrorCode.PROCESSING_ERROR: "An error occurred during processing. Please retry.",
+            ErrorCode.QUOTA_EXCEEDED: "Usage quota exceeded. Please try again later.",
+            ErrorCode.RATE_LIMIT_EXCEEDED: "Too many requests. Please try again later.",
             
-            ErrorCode.EXTERNAL_API_ERROR: "外部服务暂时不可用，请稍后重试",
-            ErrorCode.NETWORK_ERROR: "网络连接失败，请检查网络连接",
-            ErrorCode.TIMEOUT_ERROR: "请求超时，请重试",
+            ErrorCode.EXTERNAL_API_ERROR: "External service temporarily unavailable. Please try again later.",
+            ErrorCode.NETWORK_ERROR: "Network connection failed. Please check your connection.",
+            ErrorCode.TIMEOUT_ERROR: "Request timed out. Please retry.",
             
-            ErrorCode.FILE_NOT_FOUND: "文件不存在，请检查文件路径",
-            ErrorCode.FILE_TOO_LARGE: "文件过大，请选择较小的文件",
-            ErrorCode.UNSUPPORTED_FILE_FORMAT: "不支持的文件格式，请选择支持的文件类型",
-            ErrorCode.FILE_PROCESSING_ERROR: "文件处理失败，请检查文件内容",
+            ErrorCode.FILE_NOT_FOUND: "File not found. Please check the file path.",
+            ErrorCode.FILE_TOO_LARGE: "File is too large. Please select a smaller file.",
+            ErrorCode.UNSUPPORTED_FILE_FORMAT: "Unsupported file format. Please select a supported type.",
+            ErrorCode.FILE_PROCESSING_ERROR: "File processing failed. Please verify the file contents.",
         }
-        
-        return friendly_messages.get(error_code, message)
+        return friendly_messages_en.get(error_code, message)
     
     def to_dict(self) -> Dict[str, Any]:
         """转换为字典格式"""
@@ -206,9 +245,11 @@ def create_error_response(
 
 def create_validation_error_response(
     errors: list,
-    request_id: Optional[str] = None
+    request_id: Optional[str] = None,
+    locale: Optional[str] = None,
 ) -> JSONResponse:
     """创建验证错误响应"""
+    from backend.core.output_language import is_zh, ui_locale
     error_details = []
     for error in errors:
         if hasattr(error, 'loc') and hasattr(error, 'msg'):
@@ -223,11 +264,12 @@ def create_validation_error_response(
                 "type": "validation_error"
             })
     
+    msg = "数据验证失败" if is_zh(ui_locale(locale)) else "Validation failed"
     return create_error_response(
         error_code=ErrorCode.VALIDATION_ERROR,
-        message="数据验证失败",
+        message=msg,
         details={"validation_errors": error_details},
-        request_id=request_id
+        request_id=request_id,
     )
 
 

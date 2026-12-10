@@ -95,22 +95,25 @@ def _split_chunk_text(text: str) -> Optional[tuple[str, str]]:
 class OutlineExtractor:
     """大纲提取器（重构版）"""
     
-    def __init__(self, metadata_dir: Path = None, prompt_files: Dict = None):
+    def __init__(self, metadata_dir: Path = None, prompt_files: Dict = None, output_language: Optional[str] = None):
         self.llm_client = LLMClient()
         self.text_processor = TextProcessor()
-        
+        from backend.core.output_language import is_zh, resolve_output_language
+        self.output_language = resolve_output_language(output_language, fallback="zh")
+
         # 使用传入的metadata_dir或默认值
         if metadata_dir is None:
             metadata_dir = METADATA_DIR
         self.metadata_dir = metadata_dir
-        
-        # 使用传入的prompt_files或默认值
-        if prompt_files is None:
-            prompt_files = PROMPT_FILES
-        
-        # 加载提示词
-        with open(prompt_files['outline'], 'r', encoding='utf-8') as f:
-            self.outline_prompt = f.read()
+
+        # 加载提示词：非中文输出且未显式传入自定义提示词文件时使用多语言模板
+        if prompt_files is None and not is_zh(self.output_language):
+            from .prompts_en import outline_prompt as _outline_prompt_en
+            self.outline_prompt = _outline_prompt_en(self.output_language)
+        else:
+            files = prompt_files if prompt_files is not None else PROMPT_FILES
+            with open(files['outline'], 'r', encoding='utf-8') as f:
+                self.outline_prompt = f.read()
             
         # 创建用于存放中间文本块的目录
         self.chunks_dir = self.metadata_dir / "step1_chunks"
@@ -147,7 +150,7 @@ class OutlineExtractor:
         profile = profile_from_srt(srt_data)
         adapt_clip_job_for_duration(profile.total_sec)
         save_profile(profile, self.metadata_dir)
-        outline_prompt = self.outline_prompt + profile.prompt_hint()
+        outline_prompt = self.outline_prompt + profile.prompt_hint(self.output_language)
         logger.info(f"时长画像: {profile.tier}，总时长 {profile.total_sec:.0f}s，建议话题数 {profile.topics_hint}")
 
         # 2. 基于时间智能分块（短 / 中视频整条一块，长视频 ~30 分钟一块）
@@ -450,14 +453,14 @@ class OutlineExtractor:
         with open(input_path, 'r', encoding='utf-8') as f:
             return json.load(f)
 
-def run_step1_outline(srt_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None) -> List[Dict]:
+def run_step1_outline(srt_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None, output_language: Optional[str] = None) -> List[Dict]:
     """
     运行Step 1: 大纲提取
     """
     if metadata_dir is None:
         metadata_dir = METADATA_DIR
         
-    extractor = OutlineExtractor(metadata_dir, prompt_files)
+    extractor = OutlineExtractor(metadata_dir, prompt_files, output_language=output_language)
     outlines = extractor.extract_outline(srt_path)
     
     if output_path is None:

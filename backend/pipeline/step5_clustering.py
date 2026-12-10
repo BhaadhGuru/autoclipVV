@@ -16,15 +16,22 @@ logger = failure_logger(__name__)
 class ClusteringEngine:
     """主题聚类引擎"""
     
-    def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None):
+    def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None,
+                 output_language: Optional[str] = None):
         self.llm_client = LLMClient()
         from .settings import processing_int
+        from backend.core.output_language import is_zh, resolve_output_language
         self.max_clips = processing_int("max_clips_per_collection", MAX_CLIPS_PER_COLLECTION, 1, 20)
-        
+        self.output_language = resolve_output_language(output_language, fallback="zh")
+
         # 加载提示词
-        prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
-        with open(prompt_files_to_use['clustering'], 'r', encoding='utf-8') as f:
-            self.clustering_prompt = f.read()
+        if prompt_files is None and not is_zh(self.output_language):
+            from .prompts_en import clustering_prompt as _clustering_prompt_en
+            self.clustering_prompt = _clustering_prompt_en(self.output_language)
+        else:
+            prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
+            with open(prompt_files_to_use['clustering'], 'r', encoding='utf-8') as f:
+                self.clustering_prompt = f.read()
         
         # 使用传入的metadata_dir或默认值
         if metadata_dir is None:
@@ -58,15 +65,23 @@ class ClusteringEngine:
         pre_clusters = self._pre_cluster_by_keywords(clips_for_clustering)
         
         # 构建完整的提示词
-        full_prompt = self.clustering_prompt + "\n\n以下是视频切片列表：\n"
-        for i, clip in enumerate(clips_for_clustering, 1):
-            full_prompt += f"{i}. 标题：{clip['title']}\n   摘要：{clip['summary']}\n   评分：{clip['score']:.2f}\n\n"
-        
-        # 添加预聚类结果作为参考
-        if pre_clusters:
-            full_prompt += "\n\n基于关键词的预聚类结果（仅供参考）：\n"
-            for theme, clip_ids in pre_clusters.items():
-                full_prompt += f"{theme}: {', '.join(clip_ids)}\n"
+        from backend.core.output_language import is_zh
+        if is_zh(self.output_language):
+            full_prompt = self.clustering_prompt + "\n\n以下是视频切片列表：\n"
+            for i, clip in enumerate(clips_for_clustering, 1):
+                full_prompt += f"{i}. 标题：{clip['title']}\n   摘要：{clip['summary']}\n   评分：{clip['score']:.2f}\n\n"
+            if pre_clusters:
+                full_prompt += "\n\n基于关键词的预聚类结果（仅供参考）：\n"
+                for theme, clip_ids in pre_clusters.items():
+                    full_prompt += f"{theme}: {', '.join(clip_ids)}\n"
+        else:
+            full_prompt = self.clustering_prompt + "\n\nVideo Clips:\n"
+            for i, clip in enumerate(clips_for_clustering, 1):
+                full_prompt += f"{i}. Title: {clip['title']}\n   Summary: {clip['summary']}\n   Score: {clip['score']:.2f}\n\n"
+            if pre_clusters:
+                full_prompt += "\n\nKeyword-based pre-clusters (reference only):\n"
+                for theme, clip_ids in pre_clusters.items():
+                    full_prompt += f"{theme}: {', '.join(clip_ids)}\n"
         
         try:
             # 调用大模型进行聚类
@@ -105,17 +120,27 @@ class ClusteringEngine:
         Returns:
             预聚类结果
         """
-        # 定义主题关键词
-        theme_keywords = {
-            '投资理财': ['投资', '理财', '股票', '基金', '炒股', '赚钱', '收益', '涨跌', '解套', '散户', 'A股', '北交所', '中免', '种业'],
-            '职场成长': ['职场', '工作', '技能', '学习', '日语', '董秘', '逆袭', '教育', '大学生', '财商'],
-            '社会观察': ['社会', '现象', '网络', '乱象', '垃圾', '分类', '平台', '机制', '主播', '行业'],
-            '文化差异': ['文化', '差异', '欧美', '日本', '韩国', '饮食', '语言', '狐臭', '蒸锅', '邮轮'],
-            '直播互动': ['直播', '互动', '弹幕', '粉丝', '舰长', '打赏', '连麦', 'PK', '抽奖'],
-            '情感关系': ['恋爱', '情感', '社交', '搭讪', '关系', '心理', '心动', '冷淡'],
-            '健康生活': ['健康', '运动', '跑步', '饮食', '牛奶', '生活方式', '锻炼'],
-            '创作平台': ['创作', '平台', 'B站', '小红书', '摄影', '内容', '运营', '自媒体']
-        }
+        from backend.core.output_language import is_zh
+        if is_zh(self.output_language):
+            theme_keywords = {
+                '投资理财': ['投资', '理财', '股票', '基金', '炒股', '赚钱', '收益', '涨跌', '解套', '散户', 'A股', '北交所', '中免', '种业'],
+                '职场成长': ['职场', '工作', '技能', '学习', '日语', '董秘', '逆袭', '教育', '大学生', '财商'],
+                '社会观察': ['社会', '现象', '网络', '乱象', '垃圾', '分类', '平台', '机制', '主播', '行业'],
+                '文化差异': ['文化', '差异', '欧美', '日本', '韩国', '饮食', '语言', '狐臭', '蒸锅', '邮轮'],
+                '直播互动': ['直播', '互动', '弹幕', '粉丝', '舰长', '打赏', '连麦', 'PK', '抽奖'],
+                '情感关系': ['恋爱', '情感', '社交', '搭讪', '关系', '心理', '心动', '冷淡'],
+                '健康生活': ['健康', '运动', '跑步', '饮食', '牛奶', '生活方式', '锻炼'],
+                '创作平台': ['创作', '平台', 'B站', '小红书', '摄影', '内容', '运营', '自媒体']
+            }
+        else:
+            theme_keywords = {
+                'Finance & Investing': ['invest', 'finance', 'stock', 'fund', 'money', 'market', 'revenue', 'profit', 'startup', 'valuation'],
+                'Career & Learning': ['career', 'work', 'skill', 'learn', 'education', 'team', 'leadership', 'productivity', 'hiring'],
+                'Tech & AI': ['ai', 'model', 'software', 'code', 'engineering', 'product', 'tech', 'system', 'data', 'agent'],
+                'Society & Culture': ['culture', 'society', 'trend', 'media', 'history', 'world', 'policy', 'language'],
+                'Creator & Media': ['creator', 'video', 'podcast', 'youtube', 'tiktok', 'audience', 'content', 'editing', 'channel'],
+                'Health & Lifestyle': ['health', 'fitness', 'sleep', 'diet', 'mindset', 'habit', 'life', 'energy'],
+            }
         
         pre_clusters = {theme: [] for theme in theme_keywords.keys()}
         
@@ -152,29 +177,33 @@ class ClusteringEngine:
         collections = []
         collection_id = 1
         
-        # 主题标题映射
-        theme_titles = {
-            '投资理财': '投资理财启示',
-            '职场成长': '职场成长记', 
-            '社会观察': '社会观察笔记',
-            '文化差异': '文化差异趣谈',
-            '直播互动': '直播互动现场',
-            '情感关系': '情感与关系',
-            '健康生活': '健康生活方式',
-            '创作平台': '创作与平台生态'
-        }
-        
-        # 主题简介映射
-        theme_summaries = {
-            '投资理财': '通过生活化案例分享投资理念，兼具实用与共鸣。',
-            '职场成长': '探讨职业发展、技能提升与职场心态变化。',
-            '社会观察': '理性点评社会现象与网络乱象，观点鲜明。',
-            '文化差异': '从饮食到语言，展现跨文化交流的趣味视角。',
-            '直播互动': '还原真实直播间互动场景，展现主播临场反应。',
-            '情感关系': '解析恋爱心理、社交困惑与情感共鸣话题。',
-            '健康生活': '分享运动、饮食、心理调适等健康管理经验。',
-            '创作平台': '剖析内容创作困境与平台机制，适合创作者参考。'
-        }
+        from backend.core.output_language import is_zh
+        if is_zh(self.output_language):
+            theme_titles = {
+                '投资理财': '投资理财启示',
+                '职场成长': '职场成长记', 
+                '社会观察': '社会观察笔记',
+                '文化差异': '文化差异趣谈',
+                '直播互动': '直播互动现场',
+                '情感关系': '情感与关系',
+                '健康生活': '健康生活方式',
+                '创作平台': '创作与平台生态'
+            }
+            theme_summaries = {
+                '投资理财': '通过生活化案例分享投资理念，兼具实用与共鸣。',
+                '职场成长': '探讨职业发展、技能提升与职场心态变化。',
+                '社会观察': '理性点评社会现象与网络乱象，观点鲜明。',
+                '文化差异': '从饮食到语言，展现跨文化交流的趣味视角。',
+                '直播互动': '还原真实直播间互动场景，展现主播临场反应。',
+                '情感关系': '解析恋爱心理、社交困惑与情感共鸣话题。',
+                '健康生活': '分享运动、饮食、心理调适等健康管理经验。',
+                '创作平台': '剖析内容创作困境与平台机制，适合创作者参考。'
+            }
+            fallback_summary = lambda t: f'{t}相关精彩片段合集'
+        else:
+            theme_titles = {}
+            theme_summaries = {}
+            fallback_summary = lambda t: f'Curated highlights on {t}.'
         
         for theme, clip_ids in pre_clusters.items():
             # 限制每个合集的片段数量
@@ -184,7 +213,7 @@ class ClusteringEngine:
             collections.append({
                 'id': str(collection_id),
                 'collection_title': theme_titles.get(theme, theme),
-                'collection_summary': theme_summaries.get(theme, f'{theme}相关精彩片段合集'),
+                'collection_summary': theme_summaries.get(theme, fallback_summary(theme)),
                 'clip_ids': clip_ids
             })
             collection_id += 1
@@ -271,12 +300,14 @@ class ClusteringEngine:
         
         collections = []
         
+        from backend.core.output_language import is_zh
+        zh = is_zh(self.output_language)
         # 创建高分合集
         if len(high_score) >= 2:
             collections.append({
                 'id': '1',
-                'collection_title': '精选高分片段',
-                'collection_summary': '评分最高的精彩片段合集',
+                'collection_title': '精选高分片段' if zh else 'Top Highlights',
+                'collection_summary': '评分最高的精彩片段合集' if zh else 'Highest-rated standout clips from this video.',
                 'clip_ids': [clip['id'] for clip in high_score[:self.max_clips]]
             })
         
@@ -284,8 +315,8 @@ class ClusteringEngine:
         if len(medium_score) >= 2:
             collections.append({
                 'id': '2',
-                'collection_title': '优质内容推荐',
-                'collection_summary': '精选优质内容片段',
+                'collection_title': '优质内容推荐' if zh else 'Featured Picks',
+                'collection_summary': '精选优质内容片段' if zh else 'Recommended notable clips from this video.',
                 'clip_ids': [clip['id'] for clip in medium_score[:self.max_clips]]
             })
         
@@ -328,7 +359,7 @@ class ClusteringEngine:
         with open(input_path, 'r', encoding='utf-8') as f:
             return json.load(f)
 
-def run_step5_clustering(clips_with_titles_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None) -> List[Dict]:
+def run_step5_clustering(clips_with_titles_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None, output_language: Optional[str] = None) -> List[Dict]:
     """
     运行Step 5: 主题聚类
     
@@ -347,7 +378,7 @@ def run_step5_clustering(clips_with_titles_path: Path, output_path: Optional[Pat
     # 创建聚类器
     if metadata_dir is None:
         metadata_dir = METADATA_DIR
-    clusterer = ClusteringEngine(metadata_dir=Path(metadata_dir), prompt_files=prompt_files)
+    clusterer = ClusteringEngine(metadata_dir=Path(metadata_dir), prompt_files=prompt_files, output_language=output_language)
     
     # 进行聚类
     collections_data = clusterer.cluster_clips(clips_with_titles)

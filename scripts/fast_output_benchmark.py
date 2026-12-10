@@ -120,14 +120,112 @@ def markdown(results: list[dict], baseline: dict | None) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def _sample_vram_mib() -> int | None:
+    try:
+        out = subprocess.check_output(
+            ['nvidia-smi', '--query-gpu=memory.used', '--format=csv,noheader,nounits'],
+            text=True,
+            timeout=5,
+        ).strip()
+        return max(int(line.strip()) for line in out.splitlines() if line.strip().isdigit())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def run_local_benchmark(*, sample_video: Path | None = None, data_dir: Path | None = None) -> dict:
+    """Measure local end-to-end clip cutting, cached audio extraction, silence detection, and VRAM peak."""
+    import os
+    import tempfile
+
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+
+    src = (sample_video or (ROOT / 'backend' / 'assets' / 'example' / 'source.mp4')).resolve()
+    if not src.is_file():
+        raise FileNotFoundError(f'Sample video missing: {src}')
+
+    if data_dir is not None:
+        os.environ['AUTOCLIP_DATA_DIR'] = str(data_dir)
+    os.environ.setdefault('AUTOCLIP_PREFER_HW_CLIP_ENCODE', '1')
+
+    from backend.core.path_utils import get_temp_directory
+    from backend.services import video_encoder
+    from backend.services.studio import boundaries
+    from backend.utils.ffmpeg_utils import extract_project_audio_16k
+    from backend.utils.video_processor import VideoProcessor
+
+    temp_root = get_temp_directory()
+    vram_samples: list[int] = []
+
+    def _record_vram() -> None:
+        val = _sample_vram_mib()
+        if val is not None:
+            vram_samples.append(val)
+
+    _record_vram()
+    with tempfile.TemporaryDirectory(prefix='ac_fast_bench_', dir=str(temp_root), ignore_cleanup_errors=True) as tmp:
+        out_dir = Path(tmp)
+        enc = video_encoder.encoder()
+        hevc_enc = video_encoder.hevc_encoder()
+
+        t_audio0 = time.perf_counter()
+        wav1 = extract_project_audio_16k(src, cache_dir=out_dir / 'audio_cache')
+        audio_first_sec = time.perf_counter() - t_audio0
+
+        t_audio1 = time.perf_counter()
+        wav2 = extract_project_audio_16k(src, cache_dir=out_dir / 'audio_cache')
+        audio_cached_sec = time.perf_counter() - t_audio1
+        assert wav1 == wav2
+
+        t_clips0 = time.perf_counter()
+        clip_spans = [
+            ('00:00:00,000', '00:00:05,000'),
+            ('00:00:05,000', '00:00:10,000'),
+            ('00:00:10,000', '00:00:15,000'),
+        ]
+        for idx, (s, e) in enumerate(clip_spans):
+            ok = VideoProcessor.extract_clip(src, out_dir / f'clip_{idx}.mp4', s, e)
+            if not ok:
+                raise RuntimeError(f'Clip {idx} extraction failed')
+            _record_vram()
+        three_clips_sec = time.perf_counter() - t_clips0
+
+        t_sil0 = time.perf_counter()
+        finder = boundaries.audio_silences(src)
+        for lo, hi in [(0, 6), (0, 6), (4, 11), (4, 11), (9, 16), (9, 16)]:
+            finder(lo, hi)
+        six_silence_calls_sec = time.perf_counter() - t_sil0
+        _record_vram()
+
+    return {
+        'mode': 'local',
+        'source': str(src),
+        'temp_root': str(temp_root),
+        'h264_encoder': enc,
+        'hevc_encoder': hevc_enc,
+        'audio_extract_first_sec': round(audio_first_sec, 4),
+        'audio_extract_cached_sec': round(audio_cached_sec, 6),
+        'three_clips_sec': round(three_clips_sec, 3),
+        'six_silence_calls_sec': round(six_silence_calls_sec, 3),
+        'total_sec': round(audio_first_sec + three_clips_sec + six_silence_calls_sec, 3),
+        'vram_peak_mib': max(vram_samples) if vram_samples else None,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--server', default='http://127.0.0.1:18765')
-    parser.add_argument('--data-dir', type=Path, required=True)
+    parser.add_argument('--data-dir', type=Path, required=False, default=None)
     parser.add_argument('--cases', default='')
     parser.add_argument('--baseline', type=Path)
     parser.add_argument('--timeout-min', type=float, default=120)
+    parser.add_argument('--local', action='store_true', help='Run standalone local FFmpeg/NVENC/audio-cache benchmark')
+    parser.add_argument('--sample-video', type=Path, default=None)
     args = parser.parse_args()
+    if args.local or args.data_dir is None or not CASES.is_file():
+        report = run_local_benchmark(sample_video=args.sample_video, data_dir=args.data_dir)
+        print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
+        return 0
     cases = [c for c in json.loads(CASES.read_text(encoding='utf-8'))['cases'] if c.get('url')]
     if args.cases:
         by_id = {c['id']: c for c in cases}

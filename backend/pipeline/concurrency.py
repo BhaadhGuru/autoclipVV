@@ -104,7 +104,14 @@ def map_chunks(fn: Callable[[Any], T], items: Iterable[Any], *, stop_on_error: b
     items = list(items)
     count = min(effective_workers(), len(items))
     if count <= 1:
-        return [fn(item) for item in items]
+        out: list[T] = []
+        for item in items:
+            _acquire()
+            try:
+                out.append(fn(item))
+            finally:
+                _release()
+        return out
     from backend.core.llm_usage import run_in_context
     wrapped = run_in_context(fn)
     results: list[T | None] = [None] * len(items)

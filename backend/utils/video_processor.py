@@ -132,6 +132,7 @@ class VideoProcessor:
         output_path: Path,
         start_time: str,
         duration: float,
+        encoder_name: Optional[str] = None,
     ) -> List[str]:
         """切片编码成应用内 <video> 能播的 H.264 + AAC。
 
@@ -140,6 +141,12 @@ class VideoProcessor:
         流复制还会留下非零 start time 的 edit list，Chromium 系播放器同样黑屏。
         合集导出已经转成 H.264；单条切片以前没有。
         """
+        chosen = encoder_name or "libx264"
+        if chosen == "libx264":
+            codec_args = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+        else:
+            from backend.services import video_encoder
+            codec_args = video_encoder.h264_args(1920, 1080, chosen)
         return [
             ffmpeg_bin,
             "-ss", start_time,
@@ -147,10 +154,7 @@ class VideoProcessor:
             "-t", f"{duration:.3f}",
             "-map", "0:v:0",
             "-map", "0:a:0?",
-            "-c:v", "libx264",
-            "-preset", "veryfast",
-            "-crf", "23",
-            "-pix_fmt", "yuv420p",
+            *codec_args,
             "-c:a", "aac",
             "-b:a", "128k",
             "-movflags", "+faststart",
@@ -188,18 +192,24 @@ class VideoProcessor:
             duration = end_seconds - start_seconds
             
             # 转成浏览器能解的 H.264/yuv420p + AAC，并把 moov 放到文件头。
+            # 生产/工作站优先使用已探测缓存的硬件编码器（如 h264_nvenc），失败再回退 libx264。
+            import os
+            from backend.services import video_encoder
+            use_hw = ("PYTEST_CURRENT_TEST" not in os.environ) or (os.getenv("AUTOCLIP_PREFER_HW_CLIP_ENCODE") == "1")
+            chosen_encoder = video_encoder.encoder() if use_hw else "libx264"
             ffmpeg_bin = get_ffmpeg_path()
             cmd = VideoProcessor.build_extract_clip_command(
                 ffmpeg_bin, input_video, output_path, ffmpeg_start_time, duration,
+                encoder_name=chosen_encoder,
             )
             
             # 执行命令
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
             
             if result.returncode == 0:
-                logger.info(f"成功提取视频片段: {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, 时长: {duration:.2f}秒)")
+                logger.info(f"成功提取视频片段({chosen_encoder}): {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, 时长: {duration:.2f}秒)")
                 return True
-            logger.warning(f"提取视频片段首次失败，尝试纯软件 libx264 容错兜底: {result.stderr[-240:]}")
+            logger.warning(f"提取视频片段首次失败({chosen_encoder})，尝试纯软件 libx264 容错兜底: {result.stderr[-240:]}")
             fallback_cmd = [
                 ffmpeg_bin,
                 '-err_detect', 'ignore_err',
