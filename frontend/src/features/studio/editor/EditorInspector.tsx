@@ -14,6 +14,16 @@ import {
   shotIndexAt,
 } from '../types'
 import { isBuiltinTemplate } from '../editingStyle'
+import { hasBilingualCapability } from '../bilingualSrt'
+import {
+  CAPTION_COLOR_OPTIONS,
+  CAPTION_FONT_OPTIONS,
+  CAPTION_POSITION_OPTIONS,
+  CAPTION_SIZE_OPTIONS,
+  type CaptionAppearance,
+  isDefaultCaptionAppearance,
+  normalizeCaptionAppearance,
+} from '../captionAppearance'
 import { posterForTemplate } from '../editingStyleMedia'
 import {
   installRemoteTemplate,
@@ -23,7 +33,8 @@ import {
 import TemplateCloneModal from '../TemplateCloneModal'
 import type { FramingState } from '../DraftSettingsPanel'
 import { copyText } from '../outputShare'
-import { buildOpeningHeadlinePatch, cuesInScenes, formatTranscriptText, upsertEditableCueText } from './virtualTimeline'
+import FullTranscriptEditor from './FullTranscriptEditor'
+import { buildOpeningHeadlinePatch, captionKey, cuesInPlaybackOrder, cuesInScenes, formatTranscriptText, replaceTranscriptText, upsertEditableCueText, withoutEndingPunctuation, type SubtitlePreviewPosition } from './virtualTimeline'
 
 export type InspectorTab = 'frame' | 'captions' | 'cover'
 
@@ -52,11 +63,15 @@ export default function EditorInspector({
   effectiveTemplate,
   activeTab,
   onTabChange,
+  getSubtitlePosition,
+  editableTimeline,
   scene,
   currentTime,
   cues,
+  sourceLineLimit,
   sourceCues,
-  onSeekSourceTime,
+  onSeekSubtitle,
+  onPlaySubtitle,
   onShot,
   framing,
   onAutoFrame,
@@ -68,6 +83,8 @@ export default function EditorInspector({
   onExtendEndToCue,
   onTrimFirstCue,
   onTrimLastCue,
+  otherDraftCount = 0,
+  onApplyCaptionStyleToProject,
 }: {
   draft: Draft
   patch: (changes: Partial<Draft>, coalesceKey?: string) => void
@@ -75,11 +92,15 @@ export default function EditorInspector({
   effectiveTemplate?: string
   activeTab?: InspectorTab
   onTabChange?: (tab: InspectorTab) => void
+  getSubtitlePosition: (cue: SubtitleCue) => SubtitlePreviewPosition | null
+  editableTimeline: boolean
   scene?: Scene
   currentTime: number
   cues: SubtitleCue[]
+  sourceLineLimit?: number
   sourceCues: SubtitleCue[]
-  onSeekSourceTime: (sourceSec: number) => void
+  onSeekSubtitle: (cue: SubtitleCue) => void
+  onPlaySubtitle: (cue: SubtitleCue) => void
   onShot: (sceneId: string, changes: Partial<CropPoint>, coalesceKey?: string) => void
   framing: FramingState
   onAutoFrame: () => void
@@ -91,13 +112,21 @@ export default function EditorInspector({
   onExtendEndToCue: (cue: SubtitleCue) => void
   onTrimFirstCue: () => void
   onTrimLastCue: () => void
+  otherDraftCount?: number
+  onApplyCaptionStyleToProject?: () => Promise<number>
 }) {
   const [innerTab, setInnerTab] = useState<InspectorTab>('frame')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [cloneOpen, setCloneOpen] = useState(false)
   const [installingId, setInstallingId] = useState<string | null>(null)
+  const [transcriptMode, setTranscriptMode] = useState<'segments' | 'full'>('segments')
+  const [transcriptInput, setTranscriptInput] = useState<string | null>(null)
+  const [transcriptError, setTranscriptError] = useState('')
   const [editingCue, setEditingCue] = useState<{ key: string; value: string } | null>(null)
   const [copiedSubtitles, setCopiedSubtitles] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
+  const [captionStyleTouched, setCaptionStyleTouched] = useState(false)
+  const [batchSyncing, setBatchSyncing] = useState(false)
   const copiedTimerRef = useRef<number | null>(null)
 
   useEffect(() => () => {
@@ -140,24 +169,89 @@ export default function EditorInspector({
 
   const headlineValue = pkg?.title_lines?.length ? pkg.title_lines.join('\n') : (draft.hook || '')
   const subtitlesOn = pkg ? pkg.captions_enabled !== false : draft.subtitles
-  const pkgCues = pkg?.cues?.length ? pkg.cues : null
-  const displayCues = useMemo(
-    () => cuesInScenes(pkgCues || cues, draft.scenes),
-    [pkgCues, cues, draft.scenes],
-  )
-  const transcriptText = useMemo(() => {
-    if (!editingCue) return formatTranscriptText(displayCues)
-    return formatTranscriptText(
-      displayCues.map(cue => {
-        const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
-        return cueKey === editingCue.key ? { ...cue, text: editingCue.value } : cue
-      }),
-    )
-  }, [displayCues, editingCue])
+  const displayCues = useMemo(() => cuesInScenes(cues, draft.scenes), [cues, draft.scenes])
+  const fullTranscript = transcriptMode === 'full'
+  const orderedCues = useMemo(() => cuesInPlaybackOrder(displayCues, draft.scenes), [displayCues, draft.scenes])
+  const stripPunctuation = Boolean(draft.strip_caption_punctuation)
+  const showBilingualToggle = hasBilingualCapability(draft, cues)
+  const bilingualOn = draft.subtitle_mode === 'bilingual'
+  const appearance = normalizeCaptionAppearance(draft.caption_appearance)
+
+  const updateAppearance = (changes: Partial<CaptionAppearance>) => {
+    const next = { ...appearance, ...changes }
+    patch({ caption_appearance: isDefaultCaptionAppearance(next) ? null : next })
+    setCaptionStyleTouched(true)
+  }
+
+  const appearanceSummary = [
+    t(CAPTION_FONT_OPTIONS.find(o => o.value === appearance.font_preset)?.labelKey || 'studio.caption_appearance.font_default'),
+    t(CAPTION_SIZE_OPTIONS.find(o => o.value === appearance.size_preset)?.labelKey || 'studio.caption_appearance.size_medium'),
+    t(CAPTION_POSITION_OPTIONS.find(o => o.value === appearance.position_preset)?.labelKey || 'studio.caption_appearance.position_bottom'),
+  ].join(' · ')
+
+  const handleBatchSyncCaptionStyle = async () => {
+    if (!onApplyCaptionStyleToProject || batchSyncing) return
+    setBatchSyncing(true)
+    try {
+      const updated = await onApplyCaptionStyleToProject()
+      setCaptionStyleTouched(false)
+      message.success(
+        updated > 0
+          ? t('studio.caption_appearance.batch_sync_done', { count: updated })
+          : t('studio.caption_appearance.batch_sync_noop'),
+      )
+    } catch {
+      message.error(t('studio.caption_appearance.batch_sync_failed'))
+    } finally {
+      setBatchSyncing(false)
+    }
+  }
+  const transcriptText = useMemo(() => formatTranscriptText(orderedCues, stripPunctuation), [orderedCues, stripPunctuation])
+  const transcriptValue = transcriptInput ?? transcriptText
+
+  const completeSourceCues = sourceCues.length ? sourceCues : cues
+
+  const editTranscript = (value: string) => {
+    setTranscriptInput(value)
+    const result = replaceTranscriptText(draft, orderedCues, value, sourceLineLimit, completeSourceCues)
+    switch (result.status) {
+      case 'updated':
+        setTranscriptError('')
+        patch({ packaging: result.packaging }, 'transcript:full')
+        break
+      case 'unchanged':
+        setTranscriptError('')
+        break
+      case 'line_count':
+        setTranscriptError(t('studio.workbench.transcript_line_count', { expected: result.expected, actual: result.actual }))
+        break
+      case 'line_length':
+        setTranscriptError(t('studio.workbench.transcript_line_length', { line: result.line }))
+        break
+      case 'too_many_cues':
+        setTranscriptError(t('studio.workbench.transcript_too_many'))
+        break
+    }
+  }
+
+  const editCueText = (cue: SubtitleCue, value: string, key: string) => {
+    setEditingCue({ key, value })
+    setTranscriptInput(null)
+    setTranscriptError('')
+    const nextPkg = upsertEditableCueText(draft, displayCues, cue, value, sourceLineLimit, completeSourceCues)
+    if (nextPkg) patch({ packaging: nextPkg }, `cue:${key}`)
+  }
+
+  const changeTranscriptMode = (mode: 'segments' | 'full') => {
+    setEditingCue(null)
+    setTranscriptInput(null)
+    setTranscriptError('')
+    setTranscriptMode(mode)
+  }
 
   const handleCopyTranscript = async () => {
-    if (!transcriptText) return
-    const ok = await copyText(transcriptText)
+    if (!transcriptValue.trim()) return
+    const ok = await copyText(transcriptValue)
     if (ok) {
       setCopiedSubtitles(true)
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current)
@@ -220,7 +314,7 @@ export default function EditorInspector({
   }
 
   return (
-    <aside className="studio-wb-inspector" aria-label={t('成片设置')}>
+    <aside id="studio-workbench-inspector" className="studio-wb-inspector" aria-label={t('成片设置')}>
       <div className="studio-wb-inspector-tabs studio-wb-inspector-tabs--3">
         <Segmented
           size="sm"
@@ -389,21 +483,171 @@ export default function EditorInspector({
                   }}
                 />
               </Row>
+              {showBilingualToggle && (
+                <Row label={t('studio.subtitle_mode.bilingual_toggle')}>
+                  <Switch
+                    size="small"
+                    checked={bilingualOn}
+                    aria-label={t('studio.subtitle_mode.bilingual_toggle')}
+                    onChange={checked => {
+                      patch({ subtitle_mode: checked ? 'bilingual' : 'single' })
+                      setCaptionStyleTouched(true)
+                    }}
+                  />
+                </Row>
+              )}
+              <Row label={t('studio.workbench.strip_caption_punctuation')}>
+                <Switch
+                  size="small"
+                  aria-label={t('studio.workbench.strip_caption_punctuation')}
+                  checked={stripPunctuation}
+                  onChange={checked => {
+                    setEditingCue(null)
+                    setTranscriptInput(null)
+                    setTranscriptError('')
+                    patch({ strip_caption_punctuation: checked })
+                    setCaptionStyleTouched(true)
+                  }}
+                />
+              </Row>
+            </div>
+
+            <div className="studio-wb-appearance-wrap">
+              <button
+                type="button"
+                className={`studio-wb-appearance-summary${appearanceOpen ? ' is-open' : ''}`}
+                aria-expanded={appearanceOpen}
+                data-testid="caption-appearance-toggle"
+                onClick={() => setAppearanceOpen(v => !v)}
+              >
+                <span className="studio-wb-appearance-label">
+                  {t('studio.caption_appearance.summary_label')}：{appearanceSummary}
+                </span>
+                <span className="studio-wb-appearance-caret" aria-hidden="true">
+                  {appearanceOpen ? '▴' : '▾'}
+                </span>
+              </button>
+              {appearanceOpen && (
+                <div className="studio-wb-appearance-panel" data-testid="caption-appearance-panel">
+                  <div className="studio-wb-appearance-row">
+                    <span className="studio-wb-appearance-key">{t('studio.caption_appearance.font')}</span>
+                    <div className="studio-wb-appearance-pills" role="group" aria-label={t('studio.caption_appearance.font')}>
+                      {CAPTION_FONT_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`studio-wb-pill-btn${appearance.font_preset === opt.value ? ' is-on' : ''}`}
+                          aria-pressed={appearance.font_preset === opt.value}
+                          onClick={() => updateAppearance({ font_preset: opt.value })}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="studio-wb-appearance-row">
+                    <span className="studio-wb-appearance-key">{t('studio.caption_appearance.size')}</span>
+                    <div className="studio-wb-appearance-pills" role="group" aria-label={t('studio.caption_appearance.size')}>
+                      {CAPTION_SIZE_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`studio-wb-pill-btn${appearance.size_preset === opt.value ? ' is-on' : ''}`}
+                          aria-pressed={appearance.size_preset === opt.value}
+                          onClick={() => updateAppearance({ size_preset: opt.value })}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="studio-wb-appearance-row">
+                    <span className="studio-wb-appearance-key">{t('studio.caption_appearance.color')}</span>
+                    <div className="studio-wb-appearance-dots" role="group" aria-label={t('studio.caption_appearance.color')}>
+                      {CAPTION_COLOR_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`studio-wb-color-dot${appearance.color_preset === opt.value ? ' is-on' : ''}`}
+                          title={t(opt.labelKey)}
+                          aria-label={t(opt.labelKey)}
+                          aria-pressed={appearance.color_preset === opt.value}
+                          onClick={() => updateAppearance({ color_preset: opt.value })}
+                        >
+                          <span
+                            className="studio-wb-color-swatch"
+                            style={{
+                              backgroundColor: opt.swatch,
+                              ...(opt.ring ? { boxShadow: `inset 0 0 0 1.5px ${opt.ring}` } : {}),
+                            }}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="studio-wb-appearance-row">
+                    <span className="studio-wb-appearance-key">{t('studio.caption_appearance.position')}</span>
+                    <div className="studio-wb-appearance-pills" role="group" aria-label={t('studio.caption_appearance.position')}>
+                      {CAPTION_POSITION_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`studio-wb-pill-btn${appearance.position_preset === opt.value ? ' is-on' : ''}`}
+                          aria-pressed={appearance.position_preset === opt.value}
+                          onClick={() => updateAppearance({ position_preset: opt.value })}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {captionStyleTouched && otherDraftCount > 0 && onApplyCaptionStyleToProject && (
+                <div className="studio-wb-batch-sync" role="status" data-testid="caption-batch-sync-bar">
+                  <span className="studio-wb-batch-sync-text">{t('studio.caption_appearance.modified_hint')}</span>
+                  <button
+                    type="button"
+                    className="studio-wb-batch-sync-btn"
+                    disabled={batchSyncing}
+                    onClick={() => void handleBatchSyncCaptionStyle()}
+                  >
+                    {batchSyncing
+                      ? t('studio.caption_appearance.batch_syncing')
+                      : t('studio.caption_appearance.apply_to_others', { count: otherDraftCount })}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="studio-wb-section studio-wb-transcript-sec">
               <div className="studio-wb-sec-head">
                 <span className="studio-wb-sec-label">{t('字幕')}</span>
-                <button
-                  type="button"
-                  className={`studio-wb-pill-btn${copiedSubtitles ? ' is-on' : ''}`}
-                  disabled={!transcriptText}
-                  onClick={() => void handleCopyTranscript()}
-                >
-                  {copiedSubtitles ? t('已复制完整字幕') : t('复制完整字幕')}
-                </button>
+                <div className="studio-wb-sec-head-actions">
+                  {fullTranscript && (
+                    <button
+                      type="button"
+                      className={`studio-wb-copy-btn${copiedSubtitles ? ' is-on' : ''}`}
+                      data-testid="copy-full-transcript-btn"
+                      disabled={!transcriptValue.trim()}
+                      onClick={() => void handleCopyTranscript()}
+                    >
+                      {copiedSubtitles ? t('studio.workbench.transcript_copied') : t('studio.workbench.transcript_copy')}
+                    </button>
+                  )}
+                  <Segmented<'segments' | 'full'>
+                    ariaLabel={t('字幕')}
+                    size="sm"
+                    value={transcriptMode}
+                    options={[
+                      { value: 'segments', label: t('studio.workbench.transcript_segmented') },
+                      { value: 'full', label: t('studio.workbench.transcript_full') },
+                    ]}
+                    onChange={changeTranscriptMode}
+                  />
+                </div>
               </div>
-              {prevSourceCue && (
+              {editableTimeline && !fullTranscript && prevSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={prevSourceCue.text}>
                     {prevSourceCue.text}
@@ -424,19 +668,38 @@ export default function EditorInspector({
                 <div className="studio-muted" style={{ padding: '12px 0' }}>
                   {t('暂无字幕台词')}
                 </div>
+              ) : fullTranscript ? (
+                <>
+                  <FullTranscriptEditor
+                    value={transcriptValue}
+                    cues={orderedCues}
+                    getSubtitlePosition={getSubtitlePosition}
+                    currentTime={currentTime}
+                    invalid={Boolean(transcriptError)}
+                    onChange={editTranscript}
+                    onCommit={() => { if (!transcriptError) setTranscriptInput(null) }}
+                    onPlaySubtitle={onPlaySubtitle}
+                  />
+                  {transcriptError && (
+                    <p id="studio-transcript-error" className="studio-error studio-wb-transcript-error" role="status">
+                      {transcriptError}
+                    </p>
+                  )}
+                </>
               ) : (
                 <div className="studio-wb-transcript">
                   {displayCues.map((cue, idx) => {
-                    const cueKey = `${cue.start.toFixed(2)}-${cue.end.toFixed(2)}`
+                    const cueKey = cue.source_page_id ?? `${captionKey(cue)}:${idx}`
                     const isActive = currentTime >= cue.start && currentTime <= cue.end
-                    const isFirst = idx === 0 && displayCues.length > 1
-                    const isLast = idx === displayCues.length - 1 && displayCues.length > 1
-                    const cueValue = editingCue?.key === cueKey ? editingCue.value : cue.text
+                    const isFirst = editableTimeline && idx === 0 && displayCues.length > 1
+                    const isLast = editableTimeline && idx === displayCues.length - 1 && displayCues.length > 1
+                    const shownText = stripPunctuation ? withoutEndingPunctuation(cue.text) : cue.text
+                    const cueValue = editingCue?.key === cueKey ? editingCue.value : shownText
                     return (
                       <div
                         key={`${cueKey}-${idx}`}
                         className={`studio-wb-cue-card${isActive ? ' is-active' : ''}`}
-                        onClick={() => onSeekSourceTime(cue.start)}
+                        onClick={() => onSeekSubtitle(cue)}
                       >
                         <div className="studio-wb-cue-head">
                           <span className="studio-wb-cue-time ac-mono">
@@ -473,16 +736,13 @@ export default function EditorInspector({
                           ref={autoGrowTextarea}
                           onClick={e => e.stopPropagation()}
                           onFocus={() => {
-                            setEditingCue({ key: cueKey, value: cue.text })
-                            onSeekSourceTime(cue.start)
+                            setEditingCue({ key: cueKey, value: shownText })
+                            onSeekSubtitle(cue)
                           }}
                           onBlur={() => setEditingCue(null)}
                           onChange={e => {
-                            const val = e.target.value
-                            setEditingCue({ key: cueKey, value: val })
+                            editCueText(cue, e.target.value, cueKey)
                             autoGrowTextarea(e.currentTarget)
-                            const nextPkg = upsertEditableCueText(draft, displayCues, cue, val)
-                            if (nextPkg) patch({ packaging: nextPkg }, `cue:${cueKey}`)
                           }}
                         />
                       </div>
@@ -491,7 +751,7 @@ export default function EditorInspector({
                 </div>
               )}
 
-              {nextSourceCue && (
+              {editableTimeline && !fullTranscript && nextSourceCue && (
                 <div className="studio-wb-edge-nudge">
                   <span className="studio-wb-edge-preview" title={nextSourceCue.text}>
                     {nextSourceCue.text}
@@ -504,6 +764,18 @@ export default function EditorInspector({
                     onClick={() => onExtendEndToCue(nextSourceCue)}
                   >
                     <PlusSvg />
+                  </button>
+                </div>
+              )}
+              {fullTranscript && (
+                <div className="studio-wb-transcript-actions">
+                  <button
+                    type="button"
+                    className={`studio-wb-pill-btn${copiedSubtitles ? ' is-on' : ''}`}
+                    disabled={!transcriptValue.trim()}
+                    onClick={() => void handleCopyTranscript()}
+                  >
+                    {copiedSubtitles ? t('已复制完整字幕') : t('studio.workbench.transcript_copy')}
                   </button>
                 </div>
               )}

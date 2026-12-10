@@ -70,6 +70,7 @@ export default function HomePage() {
   const { refreshNow } = useProjectPolling({
     onProjectsUpdate: (updatedProjects) => {
       setProjects(updatedProjects || [])
+      setLoading(false)
     },
     enabled: true,
     interval: 30000, // 30秒轮询一次，减少频繁请求
@@ -92,15 +93,6 @@ export default function HomePage() {
       }
     }
   }, [projects])
-
-  useEffect(() => {
-    // 延迟加载项目，避免启动时立即发起大量请求
-    const timer = setTimeout(() => {
-      loadProjects()
-    }, 1000) // 延迟1秒加载
-    
-    return () => clearTimeout(timer)
-  }, [])
 
   const loadProjects = async () => {
     // Returning from a project should refresh in the background, not turn the cached list into a spinner.
@@ -252,7 +244,7 @@ export default function HomePage() {
       minHeight: '100vh',
       background: 'var(--ac-bg)'
     }}>
-      <Content className="ac-home-content" style={{ padding: '40px 56px 56px', position: 'relative' }}>
+      <Content className="ac-home-content" style={{ padding: '28px 56px 56px', position: 'relative' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
@@ -272,8 +264,8 @@ export default function HomePage() {
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'baseline',
-              marginTop: '56px',
-              marginBottom: '22px'
+              marginTop: '32px',
+              marginBottom: '20px'
             }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: '12px' }}>
                 <Title

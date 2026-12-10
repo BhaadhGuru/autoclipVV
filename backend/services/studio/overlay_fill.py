@@ -14,6 +14,7 @@ import re
 
 from backend.services.platform_strategy import PORTRAIT_SAFE_AREAS
 from backend.services.studio.caption_layout import NO_LINE_START, display_text, lines_for, page_screens, strip_speaker_prefix, width
+from backend.services.studio.caption_text import strip_timed_ending, without_ending_punctuation
 from backend.services.studio.templates import registry as template_registry
 from backend.services.studio.templates.spec import CaptionLayoutSpec
 
@@ -93,17 +94,6 @@ def _frame_counts(span: int, weights: list[float]) -> list[int]:
     return [1 + part for part in extra]
 
 
-def _emphasis_on_screen(text: str, phrase: str, start: int, end: int) -> str:
-    """The part of the first matching phrase that lands on text[start:end]."""
-    if not phrase:
-        return ''
-    at = text.find(phrase)
-    if at < 0:
-        return ''
-    phrase_end = at + len(phrase)
-    if end <= at or start >= phrase_end:
-        return ''
-    return text[max(start, at):min(end, phrase_end)]
 
 
 def _source_line(text: str, limit: int = _SOURCE_LIMIT) -> str:
@@ -144,37 +134,6 @@ def _speakers(packaging) -> list[dict]:
     return found
 
 
-def _append_cue(words: list, text: str, frames: tuple[int, int], phrase: str, limit: int | None, original: str = '', speaker: str = '') -> None:
-    start, end = frames
-    if not limit:
-        words.append({'text': text, 'start_frame': start, 'end_frame': end, 'emphasis': phrase, 'original': original, 'speaker': speaker})
-        return
-    screens = page_screens(text, limit)
-    if ''.join(screen.replace('\n', '') for screen in screens) != text:
-        screens = []
-    if len(screens) <= 1 or end - start < len(screens):
-        # One screen still fits the box, so the template keeps today's CSS wrap.
-        # A cue shorter than one frame per page cannot be split without overlap.
-        words.append({'text': text, 'start_frame': start, 'end_frame': end, 'emphasis': phrase, 'original': original, 'speaker': speaker})
-        return
-    cursor = 0
-    pieces = []
-    for screen in screens:
-        length = len(screen.replace('\n', ''))
-        pieces.append((cursor, cursor + length, screen))
-        cursor += length
-    counts = _frame_counts(end - start, [max(width(screen.replace('\n', '')), 1) for screen in screens])
-    frame = start
-    for (lo, hi, screen), count in zip(pieces, counts):
-        words.append({
-            'text': screen,
-            'start_frame': frame,
-            'end_frame': frame + count,
-            'emphasis': _emphasis_on_screen(text, phrase, lo, hi),
-            'original': original,
-            'speaker': speaker,
-        })
-        frame += count
 
 
 def _cue_phrase(cue, text: str, listed: list[str]) -> str:
@@ -1471,14 +1430,17 @@ def _en_for_groups(english: list[dict], groups: list[list], timed: bool) -> list
     return out
 
 
-def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None) -> dict:
+def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiaohongshu', scenes=None, template: str | None = None, word_timing=None, transcript=None, creator_pack_overrides: dict | None = None, *, strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None) -> dict:
     """A JSON-safe fill. Word times are frame indexes on the clip, not source timestamps."""
+    from backend.services.studio.bilingual_srt import cue_secondary_text, format_rtl_line
     duration = max(0.0, float(duration))
     total = max(1, _frames(duration, fps))
     lines = [str(line).strip() for line in (_get(packaging, 'title_lines', []) or []) if str(line).strip()]
     # #367 / P2: HTML templates must honor the same captions switch as ASS packaging_render.
     captions_on = _get(packaging, 'captions_enabled', True)
     cues = list(_get(packaging, 'cues', []) or []) if captions_on is not False else []
+    single_forced = subtitle_mode == 'single'
+    bilingual_active = subtitle_mode == 'bilingual'
     emphasis = [str(_get(mark, 'text', '')).strip() for mark in (_get(packaging, 'emphasis', []) or [])]
     emphasis = [phrase for phrase in emphasis if phrase]
     area = safe_area if safe_area in SAFE_AREAS else 'xiaohongshu'
@@ -1505,8 +1467,13 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
         text = display_text(str(_get(cue, 'text', '')).strip())
         if not text:
             continue
-        raw_original = display_text(str(_get(cue, 'original', '') or ''))
-        # English wraps in HTML template stylesheets. It is not clipped to a nowrap line.
+        raw_original = '' if single_forced else display_text(cue_secondary_text(cue))
+        if raw_original == text:
+            raw_original = ''
+        if raw_original:
+            raw_original = format_rtl_line(raw_original, str(_get(packaging, 'source_language', '') or ''))
+        # English/secondary text wraps in HTML template stylesheets; keep the full secondary text
+        # so _en_words / _en_for_groups can distribute it across all screens without premature truncation.
         original = ' '.join(raw_original.split()) if is_html else _source_line(raw_original, source_limit)
         speaker = _agree_speaker(
             _cue_speaker_name(cue, roster, packaging),
@@ -1545,6 +1512,10 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
             english = _en_on_lines(original, lines_here, phrase)
         else:
             english = _en_words(original, spoken[0][1], spoken[-1][2], phrase, timed)
+        if strip_caption_punctuation:
+            tokens = strip_timed_ending([(word['w'], word['t0'], word['t1']) for word in english])
+            english = [{**word, 'w': token} for word, (token, _, _) in zip(english, tokens) if token]
+            original = without_ending_punctuation(original)
         screen_sec = layout.screen_sec if (layout and layout.paging_mode == 'grouped_screen') else None
         groups = _groups(spoken, group_limit, screen_sec)
         per_group = _en_for_groups(english, groups, bool(timed)) if (layout and layout.bilingual_align == 'synced') else None
@@ -1555,7 +1526,9 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
                 word for word in english
                 if word['t1'] > group[0][1] - 1e-6 and word['t0'] < group[-1][2] + 1e-6
             ]
-            for piece, t0, t1, start_frame, end_frame in group:
+            for piece_index, (piece, t0, t1, start_frame, end_frame) in enumerate(group):
+                if strip_caption_punctuation and piece_index == len(group) - 1:
+                    piece = without_ending_punctuation(piece)
                 key = bool(phrase and (phrase in piece or piece in phrase)) or (en_key_propagates and any(
                     word['key'] and word['t1'] > t0 and word['t0'] < t1 for word in group_en
                 ))
@@ -1656,6 +1629,8 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
                 pack=pack,
             )
             creator_pack_payload = plan.to_overlay_dict()
+    from backend.services.studio.caption_appearance import coerce_caption_appearance
+    appearance_payload = coerce_caption_appearance(caption_appearance).to_fill_dict() if caption_appearance is not None else None
     return {
         'fps': fps,
         'T': duration,
@@ -1681,8 +1656,10 @@ def build_fill(packaging, duration: float, fps: int = 30, safe_area: str = 'xiao
         'safe_area': area,
         'audience_language': audience_language,
         'source_language': source_language,
+        'subtitle_mode': subtitle_mode or ('bilingual' if any(w.get('original') for w in words) else 'single'),
         # True when the captions were translated from another language (drives disclosure lines).
         'translated': translated,
+        **({'caption_appearance': appearance_payload} if appearance_payload is not None else {}),
         **({'creator_pack': creator_pack_payload} if creator_pack_payload is not None else {}),
     }
 

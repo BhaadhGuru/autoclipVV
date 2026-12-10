@@ -237,7 +237,11 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
     : firstRunPrimaryLabel(choice, sponsorName)
   const connecting = step === 'connect' && !!main
 
-  return <Dialog open={open} onClose={later} title={t('选择 AI 服务商')}
+  const dialogTitle = connecting && sponsorName
+    ? t('连接 {{name}}', { name: sponsorName })
+    : t('选择 AI 服务商')
+
+  return <Dialog open={open} onClose={later} title={dialogTitle}
     description={connecting ? (choice === 'other' || !liveLink ? t('把 API 密钥粘贴到下方即可。') : t('在浏览器完成注册后，把 API 密钥粘贴到下方。')) : undefined}
     footer={<div className="ac-setup-foot">
       {connecting
@@ -334,7 +338,7 @@ export default function FirstRunSetup({ onStatus, openRequest = 0 }: { onStatus?
           </div>}
           {m.error && <p className="studio-error" role="alert">{m.error}</p>}
           <p className="ac-note">{t('可随时在设置中更换')}</p>
-          {choice === 'other' && <p className="ac-note"><button type="button" className="ac-link-button" onClick={goSettings}>{t('去设置选择其他服务商')}</button></p>}
+          <p className="ac-note"><button type="button" className="ac-link-button" disabled={m.saving || ollamaConnecting} onClick={goSettings}>{t('去设置选择其他服务商')}</button></p>
         </>}
       </div>
     </ConfigProvider>

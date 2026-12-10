@@ -338,21 +338,30 @@ test('PublishWeekPage retry after Bilibili failure skips already-accepted Upload
     root = require('react-dom/client').createRoot(host)
     await React.act(async () => root.render(React.createElement(PublishWeekPage)))
 
+    const waitUntil = async (predicate, timeoutMs = 1000) => {
+      const deadline = Date.now() + timeoutMs
+      while (!predicate() && Date.now() < deadline) {
+        await React.act(async () => {
+          await new Promise(resolve => origSetTimeout(resolve, 10))
+        })
+      }
+    }
+
     // Select Bilibili alongside YouTube
     await React.act(async () => findButton('B站').click())
     // First attempt: Upload-Post succeeds, Bilibili fails
     await React.act(async () => {
       findButton('确认排期').click()
-      await new Promise(resolve => origSetTimeout(resolve, 30))
     })
+    await waitUntil(() => upStarts.length === 1 && biliStarts.length === 1 && !findButton('确认排期').disabled)
     assert.equal(upStarts.length, 1)
     assert.equal(biliStarts.length, 1)
 
     // Retry: Upload-Post must NOT be called again for the accepted slot; only Bilibili retries
     await React.act(async () => {
       findButton('确认排期').click()
-      await new Promise(resolve => origSetTimeout(resolve, 30))
     })
+    await waitUntil(() => biliStarts.length === 2)
     assert.equal(upStarts.length, 1)
     assert.equal(biliStarts.length, 2)
   } finally {
@@ -420,4 +429,34 @@ test('PublishWeekPage resumes polling an in-flight Bilibili job after a poll err
   } finally {
     global.setTimeout = origSetTimeout
   }
+})
+
+test('PlatformAuthDialog handles partial/missing channels in initialOverview without TypeError (AUTOCLIP-FRONTEND-W)', async () => {
+  const { PlatformAuthDialog } = loadTs(src('publish/PlatformConnectors.tsx'), {
+    '../i18n': { default: { language: 'zh' }, t: key => key },
+    'react-i18next': { useTranslation() {} },
+    antd: { message: { success: () => {} } },
+    '../ui': ui,
+    '../utils/externalLinks': { openExternalLink: () => {} },
+    './guide': { publishGuideHref: () => 'https://example.com' },
+    './connectors.css': {},
+    './connectorsApi': {
+      connectorsApi: { getOverview: async () => ({ platforms: [], channels: {} }) },
+      onConnectorsChanged: () => () => {},
+      notifyConnectorsChanged: () => {},
+    },
+    './uploadPostApi': { uploadPostApi: {} },
+    './bilibiliApi': { bilibiliApi: { startQrLogin: async () => ({ session_id: 'qr1', qr_image: '', expires_in: 60 }) } },
+  })
+  host = document.body.appendChild(document.createElement('div'))
+  root = require('react-dom/client').createRoot(host)
+  await React.act(async () => {
+    root.render(React.createElement(PlatformAuthDialog, {
+      open: true,
+      platform: 'youtube',
+      initialOverview: { connected_count: 0, connected_strategy_ids: [], overseas_preferred: 'zernio', platforms: [] },
+      onClose: () => {},
+    }))
+  })
+  assert.ok(document.body.textContent.includes('Zernio'))
 })

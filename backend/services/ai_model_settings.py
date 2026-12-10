@@ -252,7 +252,9 @@ class Transcription(BaseModel):
         if not self.model:
             raise ValueError('请选择转写模型')
         if self.provider == 'whisper_local':
-            if self.model not in {'tiny', 'base', 'small', 'medium', 'large', 'large-v3'}:
+            from backend.core.asr_catalog import valid_whisper_model_names
+
+            if self.model not in valid_whisper_model_names():
                 raise ValueError('请选择本地 Whisper 模型')
             self.connection_id = None
         elif self.provider == 'sensevoice_local':
@@ -477,24 +479,26 @@ def chat_endpoint(connection: Connection, model: str) -> dict:
             'auth_mode': 'oauth_siwc',
             'connection_id': connection.id,
         }
-    from backend.core.provider_endpoint import locked_chat_url, normalize_provider_base_url, official_chat_url
-    locked = locked_chat_url(connection.provider, connection.base_url)
-    # The live catalog lock preserves accepted hosts and schemes, regardless of
-    # preset_version. All chat-path rewriting goes through the shared helper.
-    if locked:
-        base = locked
-    elif connection.base_url:
-        base = normalize_provider_base_url(connection.base_url, connection.provider).url
+    from backend.core.provider_endpoint import (
+        locked_chat_url,
+        normalize_provider_base_url,
+        official_chat_url,
+        resolve_dashscope_compatible_base_url,
+    )
+    if connection.provider == 'dashscope':
+        base = resolve_dashscope_compatible_base_url(connection.base_url)
     else:
-        base = official_chat_url(connection.provider)
-        if not base:
-            raise ValueError('请填写服务商接口地址')
-    if connection.provider == 'dashscope' and connection.base_url and (urlparse(base).hostname or '').endswith('.aliyuncs.com'):
-        # Dedicated Bailian endpoints are pasted as a host or its native /api/v1 path; text models
-        # use the OpenAI-compatible path on the same host (speech recognition uses /api/v1).
-        # Other hosts (a relay or proxy someone set up in 1.4) are used exactly as entered.
-        host = base.rstrip('/').removesuffix('/compatible-mode/v1').removesuffix('/api/v1')
-        base = host + '/compatible-mode/v1'
+        locked = locked_chat_url(connection.provider, connection.base_url)
+        # The live catalog lock preserves accepted hosts and schemes, regardless of
+        # preset_version. All chat-path rewriting goes through the shared helper.
+        if locked:
+            base = locked
+        elif connection.base_url:
+            base = normalize_provider_base_url(connection.base_url, connection.provider).url
+        else:
+            base = official_chat_url(connection.provider)
+            if not base:
+                raise ValueError('请填写服务商接口地址')
     return {'base_url': base, 'api_key': connection.api_key or '', 'model': model, **request_options(connection)}
 
 
@@ -522,7 +526,9 @@ def capability(settings: ModelSettings, assignment: Assignment) -> str | None:
     """Resolve an explicit choice or discover capabilities for the selected account.
     Unrecognized models keep an unknown capability until the user declares a purpose.
     """
-    from backend.core.model_catalog import known_text_only
+    from backend.core.model_catalog import is_non_chat_model, known_text_only
+    if is_non_chat_model(assignment.model):
+        return None
     if known_text_only(assignment.model):
         return 'text'
     connection = connection_for(settings, assignment)
@@ -539,7 +545,10 @@ def capability(settings: ModelSettings, assignment: Assignment) -> str | None:
 
 
 def sees_images(settings: ModelSettings, assignment: Assignment | None) -> bool:
-    return bool(assignment and assignment.model and capability(settings, assignment) == 'multimodal')
+    from backend.core.model_catalog import is_non_chat_model
+    if not assignment or not assignment.model or is_non_chat_model(assignment.model):
+        return False
+    return capability(settings, assignment) == 'multimodal'
 
 
 def vision_follow_binding(settings: ModelSettings) -> Assignment | None:
@@ -629,6 +638,11 @@ def public(settings: ModelSettings) -> dict:
         else:
             c['has_key'] = bool(key)
             c['api_key_masked'] = (key[:3] + '…' + key[-3:]) if len(key) > 8 else ('••••' if key else '')
+    try:
+        from backend.core.model_router import build_routing_summary
+        value['routing_summary'] = build_routing_summary(settings)
+    except Exception:  # noqa: BLE001 - summary must never break settings GET
+        pass
     return value
 
 

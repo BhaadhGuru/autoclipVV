@@ -12,10 +12,11 @@ interface SpeechRecognitionConfigProps {
   hideProvider?: boolean
   selectedModel?: string
   onModelChange?: (model: string) => void
+  active?: boolean
 }
 
 // Whisper 运行时 + 模型管理 — Calm Premium 行式布局（见 DESIGN.md）
-const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selectedModel = 'base', onModelChange, hideProvider = false }) => {
+const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selectedModel = 'base', onModelChange, hideProvider = false, active = true }) => {
   useTranslation()
   const [runtime, setRuntime] = useState<WhisperRuntimeStatus | null>(null)
   const [models, setModels] = useState<WhisperModel[]>([])
@@ -50,15 +51,30 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
     rt?.status === 'installing' || ms.some((m) => m.status === 'downloading')
 
   useEffect(() => {
+    if (!active) return
     refresh()
-    return () => { if (timer.current) window.clearInterval(timer.current) }
-  }, [refresh])
+    return () => {
+      if (timer.current) {
+        window.clearInterval(timer.current)
+        timer.current = null
+      }
+    }
+  }, [active, refresh])
 
   useEffect(() => {
-    if (timer.current) window.clearInterval(timer.current)
+    if (timer.current) {
+      window.clearInterval(timer.current)
+      timer.current = null
+    }
+    if (!active) return
     timer.current = window.setInterval(refresh, needsFastPoll(runtime, models) ? 2000 : 15000)
-    return () => { if (timer.current) window.clearInterval(timer.current) }
-  }, [runtime, models, refresh])
+    return () => {
+      if (timer.current) {
+        window.clearInterval(timer.current)
+        timer.current = null
+      }
+    }
+  }, [active, runtime, models, refresh])
 
   const handleInstall = async () => {
     try {
@@ -170,7 +186,9 @@ const SpeechRecognitionConfig: React.FC<SpeechRecognitionConfigProps> = ({ selec
     </Row>}
     <Row wide label={t('转写模型')} hint={t('视频没有字幕时使用。模型越大通常越准确，也需要更多时间和内存。')}>
       <Select aria-label={t('转写模型')} style={{ width: '100%' }} value={selectedModel} loading={loading} disabled={preparing || installing || downloading}
-        options={(models.length ? models.map(m => ({ value: m.name, label: `${m.name} · ${m.size}` })) : ['tiny', 'base', 'small', 'medium', 'large-v3'].map(name => ({ value: name, label: name })))}
+        options={(models.length
+          ? models.map(m => ({ value: m.name, label: `${m.name} · ${m.size}${m.recommended ? ` · ${t('本机推荐')}` : ''}` }))
+          : ['tiny', 'base', 'small', 'medium', 'large-v3-turbo', 'large-v3'].map(name => ({ value: name, label: name })))}
         onChange={onModelChange} />
     </Row>
     <LocalModelPrepare

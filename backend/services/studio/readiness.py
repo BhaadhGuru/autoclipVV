@@ -69,6 +69,10 @@ def _analysis(settings: ai_models.ModelSettings) -> dict:
     from backend.core.model_catalog import is_image_model
     if is_image_model(label):
         return _check(False, 'image_model_in_analysis', 'settings_ai', label=label, trial_ok=trial)
+    from backend.services.model_settings_source import is_incompatible_provider_model
+    effective_provider = connection.catalog_provider_id or connection.provider
+    if is_incompatible_provider_model(effective_provider, label, connection.base_url):
+        return _check(False, 'provider_model_mismatch', 'settings_ai', label=label, trial_ok=trial)
     failure = ai_models.failure_scope(connection, 'analysis', label)
     if failure:
         return _check(False, failure, 'settings_ai', label=label, trial_ok=trial)
@@ -94,6 +98,20 @@ def ensure_analysis_usable() -> None:
     if check['code'] == 'image_model_in_analysis':
         from backend.services.provider_validation import IMAGE_MODEL_IN_ANALYSIS_HINT
         raise UserFacingError(IMAGE_MODEL_IN_ANALYSIS_HINT)
+    if check['code'] == 'provider_model_mismatch':
+        from backend.services.model_settings_source import provider_model_mismatch_message
+        binding = settings.analysis
+        connection = next((item for item in settings.connections if binding and item.id == binding.connection_id), None)
+        effective_provider = (connection.catalog_provider_id or connection.provider) if connection else ''
+        msg = provider_model_mismatch_message(
+            effective_provider,
+            check.get('label') or '',
+            connection.base_url if connection else '',
+        )
+        raise UserFacingError(
+            msg or '当前选择的模型与服务商不匹配，请到「设置 → 服务商与模型」重新选择匹配的模型后再生成。',
+            code='invalid_input',
+        )
     if ai_models.vision_follow_lacks_capability(settings):
         from backend.services.provider_validation import VISION_BLOCK_MESSAGE
         raise UserFacingError(VISION_BLOCK_MESSAGE)
@@ -120,7 +138,11 @@ def _whisper_ready_fallback() -> dict | None:
         if whisper_runtime.get_status().get('status') != 'installed':
             return None
         manager = get_model_manager()
-        for candidate in ('base', 'small', 'tiny', 'medium', 'large-v3'):
+        seen: set[str] = set()
+        for candidate in ('base', 'small', 'large-v3-turbo', 'tiny', 'medium', 'large-v3', *manager.model_configs.keys()):
+            if candidate in seen:
+                continue
+            seen.add(candidate)
             if candidate in manager.model_configs and manager.get_local_model_path(candidate) is not None:
                 return _check(True, 'whisper_installed', label=f'本地 {candidate}', fallback_from='sensevoice_local')
     except Exception:  # noqa: BLE001
@@ -216,6 +238,11 @@ def _visual(settings: ai_models.ModelSettings, mode: str | None = None) -> dict:
         return _check(False, 'vision_unsupported', 'settings_vision', label=vision_label or None)
     if mode != 'visual':
         return _check(True, 'optional', label='未启用')
+    if connection and vision_label:
+        from backend.services.model_settings_source import is_incompatible_provider_model
+        effective_provider = connection.catalog_provider_id or connection.provider
+        if is_incompatible_provider_model(effective_provider, vision_label, connection.base_url):
+            return _check(False, 'provider_model_mismatch', 'settings_vision', label=vision_label)
     # Same answer as the pipeline (vision_endpoint): capability=auto resolves through
     # provider metadata and supports_vision, not only a literal 'multimodal'.
     try:
@@ -237,6 +264,42 @@ def _ffmpeg() -> dict:
     return _check(False, 'missing', label='FFmpeg')
 
 
+def _vision_available(settings: ai_models.ModelSettings) -> bool:
+    try:
+        return ai_models.vision_endpoint(settings) is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _cloud_asr_candidate(settings: ai_models.ModelSettings) -> dict | None:
+    """Return a ready connected provider's supported sync cloud ASR model, if any."""
+    try:
+        from backend.core import asr_model_catalog, provider_presets
+        for conn in settings.connections:
+            if conn.validation_status == 'failed':
+                continue
+            provider_id = conn.catalog_provider_id or conn.provider
+            preset = provider_presets.get_provider(provider_id)
+            if preset and preset.auth == 'api_key' and not (conn.api_key or '').strip():
+                continue
+            candidates = list(asr_model_catalog.current_models().get(provider_id) or [])
+            if preset and getattr(preset, 'candidates', None):
+                for m in preset.candidates.get('asr') or []:
+                    if m not in candidates:
+                        candidates.insert(0, m)
+            for model_id in candidates:
+                if asr_model_catalog.adapter(provider_id, model_id):
+                    return {
+                        'connection_id': conn.id,
+                        'provider': provider_id,
+                        'provider_name': (preset.short_name if preset else None) or conn.name or provider_id,
+                        'model': model_id,
+                    }
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 def report() -> dict:
     settings = ai_models.for_editing()
     from backend.services.studio import planning
@@ -256,6 +319,8 @@ def report() -> dict:
     return {
         'analysis_mode': mode,
         'ready': all(item['ok'] for name, item in checks.items() if name != 'transcription') and checks['analysis']['ok'],
+        'vision_available': _vision_available(settings),
+        'cloud_asr_candidate': _cloud_asr_candidate(settings),
         'checks': checks,
     }
 
@@ -360,6 +425,35 @@ def mark_analysis_quota_exhausted() -> None:
     except Exception:  # noqa: BLE001
         return
     _mark_quota_exhausted(settings)
+
+
+MIN_IMPORT_FREE_DISK_BYTES = 512 * 1024 * 1024  # 512 MiB pre-submit safety floor
+
+
+def ensure_disk_space_usable(
+    *,
+    min_free_bytes: int = MIN_IMPORT_FREE_DISK_BYTES,
+    data_dir: Path | None = None,
+) -> None:
+    """Pre-submit disk guard: stop critically full data drives before entering screening."""
+    import shutil
+    from backend.core.path_utils import get_data_directory
+
+    target = Path(data_dir) if data_dir is not None else Path(get_data_directory())
+    probe_dir = target
+    while not probe_dir.exists() and probe_dir.parent != probe_dir:
+        probe_dir = probe_dir.parent
+    try:
+        free_bytes = int(shutil.disk_usage(probe_dir).free)
+    except OSError:
+        return  # Fail-open on exotic/unreadable filesystems
+    if free_bytes < min_free_bytes:
+        free_mb = max(0, free_bytes // (1024 * 1024))
+        raise UserFacingError(
+            f'当前数据盘可用空间不足（仅剩 {free_mb} MB），无法启动剪辑。'
+            '请先清理历史项目缓存，或在「设置 → 通用」中更换数据目录至其他磁盘后重试。',
+            code='insufficient_disk_space',
+        )
 
 
 def maybe_mark_quota_from_failure(error=None, *, upstream_error_type: str | None = None) -> None:

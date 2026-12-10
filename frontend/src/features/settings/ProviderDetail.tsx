@@ -55,11 +55,12 @@ const MODEL_GROUP: Array<{ key: GroupKey; title: string; open: boolean }> = [
 ]
 
 export default function ProviderDetail({
-  preset, m, asrReady = {}, chatgptSubscriptionEnabled = true, onBack, onSwitchProvider,
+  preset, m, asrReady = {}, active = true, chatgptSubscriptionEnabled = true, onBack, onSwitchProvider,
 }: {
   preset: ProviderPreset
   m: ModelSettingsStore
   asrReady?: LocalAsrReady
+  active?: boolean
   chatgptSubscriptionEnabled?: boolean
   onBack: () => void
   onSwitchProvider?: (providerId: string) => void
@@ -173,7 +174,7 @@ export default function ProviderDetail({
               ))
           )}
           {connected && <StatusDot tone="ok" label={preset.auth === 'none' ? t('settings.providers.available') : t('settings.providers.connected')} />}
-          {!connected && isCatalogConfigured(settings, preset, persisted) && <span className="ac-badge">{t('已配置')}</span>}
+          {!connected && status !== 'failed' && isCatalogConfigured(settings, preset, persisted) && <span className="ac-badge">{t('已配置')}</span>}
         </h3>
         {/* Active promotion hides the long hint for built-in sponsors; dynamic providers keep their concise note. */}
         {(!showPromo || (preset.dynamic && Boolean(preset.hint))) && (
@@ -364,6 +365,9 @@ export default function ProviderDetail({
                 {status === 'transient' && (
                   <p className="ac-note" role="status">{validationCopy(connection.validation_error_type)}</p>
                 )}
+                {status !== 'failed' && status !== 'transient' && m.error && (
+                  <p className="ac-note ac-note--error" role="alert" style={{ margin: 0 }}>{m.error}</p>
+                )}
                 {m.testWarning?.id === connection.id && status !== 'failed' && (
                   <p className="ac-note" role="status">{m.testWarning.text}</p>
                 )}
@@ -388,6 +392,7 @@ export default function ProviderDetail({
                 )}
                 <SpeechRecognitionConfig
                   hideProvider
+                  active={active}
                   selectedModel={settings.transcription?.provider === 'whisper_local' ? (settings.transcription.model || 'base') : 'base'}
                   onModelChange={m.setTranscriptionLocal}
                 />
@@ -400,7 +405,7 @@ export default function ProviderDetail({
                     <Btn size="sm" onClick={() => m.selectLocalAsrProvider('sensevoice')}>{t('settings.providers.use_sensevoice')}</Btn>
                   </Row>
                 )}
-                <SenseVoiceConfig />
+                <SenseVoiceConfig active={active} />
               </>
             )}
           </section>

@@ -4,9 +4,9 @@ import { t } from '../../i18n'
 import { Btn, Icon, Row, Section, StatusDot } from '../../ui'
 import api, { speechApi } from '../../services/api'
 import { useModelSettings, type ModelSettingsStore } from './useModelSettings'
-import { mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
+import { connectionReady, mainConnection, failedSelection, visionFollowLacksCapability, VISION_HINT_KEY, type SaveIssue } from './modelSettingsLogic'
 import TrialRunPanel from './TrialRunPanel'
-import type { Connection, ModelSettings } from './modelSettingsApi'
+import type { Connection, ModelSettings, RoutingSummary } from './modelSettingsApi'
 import ProviderFields from './ProviderFields'
 import CustomRequestOptions from './CustomRequestOptions'
 import ModelPicker from './ModelPicker'
@@ -33,10 +33,38 @@ import { useSponsorPromo } from './sponsorPromoWatch'
 import type { UsageSlot } from './sponsorPromo'
 import { useFlag } from '../../analytics/flags'
 
-function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
+export function resolveConnectedProviderName(
+  summary?: Pick<RoutingSummary, 'primary_provider' | 'primary_provider_name'> | null,
+  primaryConn?: Pick<Connection, 'provider' | 'name'> | null,
+): string {
+  const pid = String(summary?.primary_provider || primaryConn?.provider || '').trim()
+  const builtinEntry = pid && pid !== 'compatible' ? PROVIDERS[pid as keyof typeof PROVIDERS] : undefined
+  if (builtinEntry?.short) return builtinEntry.short
+
+  const rawSummaryName = String(summary?.primary_provider_name || '').trim()
+  if (rawSummaryName) {
+    const slugEntry = rawSummaryName.toLowerCase() !== 'compatible'
+      ? PROVIDERS[rawSummaryName.toLowerCase() as keyof typeof PROVIDERS]
+      : undefined
+    if (slugEntry?.short) return slugEntry.short
+    return rawSummaryName
+  }
+
+  if (primaryConn) {
+    const connName = String(primaryConn.name || '').trim()
+    if (connName) return connName
+    return primaryConn.provider
+  }
+  return ''
+}
+
+export function useLocalAsrReady(settings: ModelSettings | null, active = true): LocalAsrReady {
   const [ready, setReady] = useState<LocalAsrReady>({})
+  const hasSettings = Boolean(settings)
+  const transcriptionProvider = settings?.transcription?.provider
+  const transcriptionModel = settings?.transcription?.model
   useEffect(() => {
-    if (!settings) return
+    if (!hasSettings || !active) return
     let alive = true
     const load = async () => {
       try {
@@ -44,17 +72,18 @@ function useLocalAsrReady(settings: ModelSettings | null): LocalAsrReady {
         let sense: { status?: string } | null = null
         try { sense = await api.get('/sensevoice/status') } catch { sense = null }
         if (!alive) return
-        const selected = settings.transcription?.provider === 'whisper_local' ? (settings.transcription.model || 'base') : 'base'
+        const selected = transcriptionProvider === 'whisper_local' ? (transcriptionModel || 'base') : 'base'
         setReady({
           whisper: whisperAsrReady(runtime, models, selected),
           sensevoice: sensevoiceAsrReady(sense),
+          whisperModels: Array.isArray(models) ? models : undefined,
         })
       } catch { /* keep last known readiness */ }
     }
     void load()
     const timer = window.setInterval(() => void load(), 15000)
     return () => { alive = false; window.clearInterval(timer) }
-  }, [settings?.transcription?.provider, settings?.transcription?.model])
+  }, [active, hasSettings, transcriptionProvider, transcriptionModel])
   return ready
 }
 
@@ -141,14 +170,14 @@ function CustomGatewayRepair({ connection, m, onBack }: { connection: Connection
   )
 }
 
-export default function AIModelSettings({ requestedSection, requestedProvider = '', returnToImport = false }: { requestedSection: string; requestedProvider?: string; returnToImport?: boolean }) {
+export default function AIModelSettings({ requestedSection, requestedProvider = '', returnToImport = false, active = true }: { requestedSection: string; requestedProvider?: string; returnToImport?: boolean; active?: boolean }) {
   const translation = useTranslation() as { i18n?: { language?: string } }
   const promo = useSponsorPromo()
   const chatgptSubscriptionEnabled = useFlag('chatgpt_subscription_v1') === true
   const language = (translation?.i18n?.language || 'zh').toLowerCase().split('-')[0]
   const m = useModelSettings('settings_model', returnToImport && requestedProvider === 'cloud')
   const { settings } = m
-  const asrReady = useLocalAsrReady(settings)
+  const asrReady = useLocalAsrReady(settings, active)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<CapabilityFilter>('all')
   const [moreOpen, setMoreOpen] = useState(false)
@@ -208,17 +237,35 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
   }, [requestedProvider, settings, lists, cloudTimedOut])
 
   const [customOpen, setCustomOpen] = useState(false)
+  const revealAndScroll = (id: string, behavior?: ScrollBehavior) => {
+    const el = document.getElementById(id)
+    if (!el) return
+    const disclosure = el.closest('details')
+    if (disclosure && !disclosure.hasAttribute('open')) disclosure.setAttribute('open', '')
+    el.scrollIntoView({ block: 'start', ...(behavior ? { behavior } : {}) })
+  }
   useEffect(() => {
     const anchor = ANCHORS[requestedSection]
-    if (!settings || !anchor || selectedId) return
-    const timer = window.setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ block: 'start' }), 0)
+    if (!active || !settings || !anchor || selectedId) return
+    const timer = window.setTimeout(() => revealAndScroll(anchor), 0)
     return () => window.clearTimeout(timer)
-  }, [requestedSection, !!settings, selectedId])
+  }, [active, requestedSection, !!settings, selectedId])
 
   const openProvider = (id: string) => {
+    m.setError('')
     setSelectedId(id)
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0 })
+    }
   }
   const closeProvider = () => setSelectedId(null)
+  useEffect(() => {
+    if (!selectedId) return
+    m.setError('')
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0 })
+    }
+  }, [selectedId])
 
   if (!settings) return <Section title={t('settings.providers.title')}><p className="ac-note">{m.error || t('加载中…')}</p>{m.error && <Btn onClick={() => void m.load()}>{t('重试')}</Btn>}</Section>
   const save = async () => {
@@ -231,10 +278,13 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       if (chosen.kind === 'selected') setCloudNote({ provider: chosen.providerLabel, model: chosen.model })
     }
     if (result.issue) {
-      const slot = document.getElementById(issueAnchor(result.issue))
-      slot?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      revealAndScroll(issueAnchor(result.issue), 'smooth')
     }
-    else if (result.validationFailed) document.getElementById('ai-defaults')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    else if (result.validationFailed) revealAndScroll('ai-defaults', 'smooth')
+    else if (returnToImport && result.ok && !result.returned) {
+      m.setError(t('请先测试并启用一家 AI 服务商，或选择默认分析模型后再继续导入。'))
+      document.getElementById('ai-provider-search')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
     return result.ok
   }
   const needsCloudModel = returnToImport && requestedProvider === 'cloud' && settings.transcription?.provider !== 'cloud'
@@ -247,11 +297,101 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     { provider: settings.transcription?.provider === 'cloud' ? providerOf(settings.transcription.connection_id) : undefined, label: 'transcription' },
   ]
   const usageNotices = enabledUsageNotices(usageSlots, promo, language)
+  const hasConfiguredProvider = Boolean(settings.analysis?.model) || settings.connections.some(
+    connection => Boolean(connection.has_key || connection.api_key?.trim() || connection.oauth_status?.connected || connection.provider === 'ollama' || connection.provider === 'lmstudio'),
+  )
+  const prioritizeCatalog = !hasConfiguredProvider
+  const defaultModelsBlock = (
+    <DefaultModels
+      settings={settings}
+      lists={m.lists}
+      whisperModels={asrReady.whisperModels}
+      sensevoiceInstalled={asrReady.sensevoice}
+      onChange={next => m.update(next)}
+      transcriptionNote={<>
+        {cloudChecking && <p className="ac-note" role="status">{t('正在检查可用的云端转写…')}</p>}
+        {cloudNote && <p className="ac-note" role="status">{t('已改用 {{provider}} 的 {{model}} 做云端转写。音频会上传到云端。', cloudNote)}</p>}
+      </>}
+    />
+  )
+  const providerCatalogBlock = (
+    <ProviderCatalog
+      settings={settings}
+      query={query}
+      filter={filter}
+      moreOpen={moreOpen}
+      selectedId={selectedId}
+      asrReady={asrReady}
+      unsavedConnectionIds={m.unsavedConnectionIds}
+      chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
+      onQuery={setQuery}
+      onFilter={setFilter}
+      onToggleMore={() => setMoreOpen(open => !open)}
+      onOpen={openProvider}
+      onAdd={() => setCustomOpen(true)}
+    />
+  )
   const visionFailed = visionFollowLacksCapability(settings, m.lists)
   const invalid = failedSelection(settings)
   const failed = !!invalid || visionFailed
   const failureHint = invalid?.account ? t('模型连接未通过校验。请到「设置 → 服务商与模型」按提示改密钥或地址后再生成。')
     : invalid ? t('型号 {{model}} 未通过校验，请更换型号或重新测试。', { model: invalid.model }) : t(VISION_HINT_KEY)
+  const summary = m.dirty ? undefined : settings.routing_summary
+  const primaryConn = mainConnection(settings)
+  const connectedProviderName = resolveConnectedProviderName(summary, primaryConn)
+  const visionReady = summary
+    ? summary.capabilities.vision.status === 'ready'
+    : Boolean(!visionFailed && (settings.vision?.model || (settings.analysis?.model && settings.analysis.capability === 'multimodal')))
+  const cloudAsrReady = summary
+    ? summary.capabilities.transcription.status === 'cloud_ready'
+    : settings.transcription?.provider === 'cloud'
+  const aiCoverReady = summary
+    ? summary.capabilities.cover.status === 'ai_ready'
+    : Boolean(settings.cover_enabled && settings.cover?.model)
+  const hasManualMultiProvider = Boolean(summary?.has_manual_overrides)
+  const overviewCardBlock = (
+    <section className="ac-overview-card ac-model-section" data-section="connected-overview">
+      <div className="ac-overview-head">
+        <span className="ac-overview-title">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          {t('settings.overview.connected_provider', { provider: connectedProviderName || t('自定义兼容接口') })}
+        </span>
+        <button
+          type="button"
+          className="ac-link-button"
+          onClick={() => document.getElementById('ai-provider-search')?.focus()}
+        >
+          {t('settings.overview.switch_provider')}
+        </button>
+      </div>
+      <ul className="ac-overview-rows">
+        <li className="ac-overview-row">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          <span>{t('settings.overview.analysis_ready')}</span>
+        </li>
+        <li className={visionReady ? 'ac-overview-row' : 'ac-overview-row ac-overview-row--muted'}>
+          <span className={visionReady ? 'ac-overview-mark ac-overview-mark--ok' : 'ac-overview-mark ac-overview-mark--muted'} aria-hidden="true">
+            {visionReady ? '✓' : '○'}
+          </span>
+          <span>{visionReady ? t('settings.overview.vision_ready') : t('settings.overview.vision_subtitle_only')}</span>
+        </li>
+        <li className={cloudAsrReady ? 'ac-overview-row' : 'ac-overview-row ac-overview-row--muted'}>
+          <span className={cloudAsrReady ? 'ac-overview-mark ac-overview-mark--ok' : 'ac-overview-mark ac-overview-mark--muted'} aria-hidden="true">
+            {cloudAsrReady ? '✓' : '○'}
+          </span>
+          <span>{cloudAsrReady ? t('settings.overview.transcription_cloud') : t('settings.overview.transcription_local')}</span>
+        </li>
+        <li className="ac-overview-row">
+          <span className="ac-overview-mark ac-overview-mark--ok" aria-hidden="true">✓</span>
+          <span>{aiCoverReady ? t('settings.overview.cover_ai') : t('settings.overview.cover_local_frame')}</span>
+        </li>
+      </ul>
+    </section>
+  )
+  const inLocalAsrDetail = Boolean(selected && (selected.id === 'whisper' || selected.id === 'sensevoice'))
+  const inProviderDetail = Boolean(selected || customSelected)
+  const noReadyAnalysisProvider = !inProviderDetail && !settings.analysis?.model && !settings.connections.some(c => connectionReady(c))
+  const showSaveBar = (!inProviderDetail || inLocalAsrDetail) && !noReadyAnalysisProvider
   return <div className="ac-ai-settings" data-layout="v6">
     <ModelSettingsLeaveGuard dirty={m.dirtyRef} saving={m.saving} onSave={save} />
     {usageNotices.map(notice => {
@@ -266,37 +406,24 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
     {settings.migration_warnings?.some(code => ['settings_configuration_invalid', 'analysis_configuration_invalid', 'vision_configuration_invalid', 'transcription_configuration_invalid'].includes(code)) && <p role="alert" className="ac-note">{t('部分 AI 配置无法读取，请重新选择服务并填写密钥。原配置已保留，保存修正时会备份损坏的文件。')}</p>}
     <fieldset className="ac-model-fields" disabled={m.saving || m.testing}>
       {customSelected ? <CustomGatewayRepair connection={customSelected} m={m} onBack={closeProvider} />
-        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} /> : <>
+        : selected ? <ProviderDetail key={selected.id} preset={selected} m={m} asrReady={asrReady} active={active} chatgptSubscriptionEnabled={chatgptSubscriptionEnabled} onBack={closeProvider} onSwitchProvider={setSelectedId} /> : <>
         <header className="ac-settings-ai-head">
           <p className="ac-note">{t('settings.providers.subtitle')}</p>
           <Btn variant="text" size="sm" onClick={() => requestClipboardScan()}>{t('settings.key_guide.detect')}</Btn>
         </header>
-        <div className="ac-model-section" data-section="default-models">
-          <DefaultModels
-            settings={settings}
-            lists={m.lists}
-            onChange={next => m.update(next)}
-            transcriptionNote={<>
-              {cloudChecking && <p className="ac-note" role="status">{t('正在检查可用的云端转写…')}</p>}
-              {cloudNote && <p className="ac-note" role="status">{t('已改用 {{provider}} 的 {{model}} 做云端转写。音频会上传到云端。', cloudNote)}</p>}
-            </>}
-          />
-        </div>
-        <ProviderCatalog
-          settings={settings}
-          query={query}
-          filter={filter}
-          moreOpen={moreOpen}
-          selectedId={selectedId}
-          asrReady={asrReady}
-          unsavedConnectionIds={m.unsavedConnectionIds}
-          chatgptSubscriptionEnabled={chatgptSubscriptionEnabled}
-          onQuery={setQuery}
-          onFilter={setFilter}
-          onToggleMore={() => setMoreOpen(open => !open)}
-          onOpen={openProvider}
-          onAdd={() => setCustomOpen(true)}
-        />
+        {prioritizeCatalog ? <>
+          {providerCatalogBlock}
+          <details className="ac-disclosure ac-model-section" data-section="default-models"><summary>{t('默认模型')}</summary>
+            {defaultModelsBlock}
+          </details>
+        </> : <>
+          {overviewCardBlock}
+          <details className="ac-disclosure ac-model-section" data-section="default-models" open={hasManualMultiProvider ? true : undefined}>
+            <summary>{t('settings.overview.advanced_custom_models')}</summary>
+            {defaultModelsBlock}
+          </details>
+          {providerCatalogBlock}
+        </>}
         <details className="ac-disclosure ac-model-section"><summary>{t('高级')}</summary>
           <Row label={t('文本分块大小')}><input aria-label={t('文本分块大小')} className="ac-input" type="number" min={1000} max={10000} step={500} value={settings.chunk_size} onChange={e => m.update({ chunk_size: Number(e.target.value) })} /></Row>
           <Row label={t('最低评分阈值')}><input aria-label={t('最低评分阈值')} className="ac-input" type="number" min={.1} max={1} step={.05} value={settings.min_score_threshold} onChange={e => m.update({ min_score_threshold: Number(e.target.value) })} /></Row>
@@ -315,13 +442,23 @@ export default function AIModelSettings({ requestedSection, requestedProvider = 
       </p>
     })}
     {needsCloudModel && <p className="ac-note">{t('连接支持语音识别的服务商后，即可继续导入。')}</p>}
+    {noReadyAnalysisProvider && !m.error && (
+      <p className="ac-note" role="status" data-savebar-hint="no-analysis-provider">
+        {t('settings.savebar.no_analysis_provider')}{' '}
+        <button type="button" className="ac-link-button" onClick={() => document.getElementById('ai-provider-search')?.focus()}>
+          {t('先连接服务商')}
+        </button>
+      </p>
+    )}
     {!m.error && failed && <p role="alert" className="studio-error">{failureHint}</p>}
-    {m.error && <p className="studio-error" role="alert">{m.error}</p>}
+    {m.error && !selected && <p className="studio-error" role="alert">{m.error}</p>}
     {m.conflicted && <Btn size="sm" onClick={() => void m.load()}>{t('放弃本页更改并重新载入')}</Btn>}
-    <div className="ac-savebar">
-      <StatusDot tone={m.dirty ? 'muted' : failed ? 'error' : 'ok'} label={m.dirty ? t('有未保存的更改') : settings.saved ? t('设置已保存') : t('首次使用，保存后生效')} />
-      <Btn variant="cta" size="sm" className="ac-btn--pill" disabled={m.testing || needsCloudModel} loading={m.saving} onClick={() => void save()}>{returnToImport ? t('保存并继续导入') : t('保存设置')}</Btn>
-    </div>
+    {showSaveBar && (
+      <div className="ac-savebar">
+        <StatusDot tone={m.dirty ? 'muted' : failed ? 'error' : 'ok'} label={m.dirty ? t('有未保存的更改') : settings.saved ? t('设置已保存') : t('首次使用，保存后生效')} />
+        <Btn variant="cta" size="sm" className="ac-btn--pill" disabled={m.testing || needsCloudModel} loading={m.saving} onClick={() => void save()}>{returnToImport ? t('保存并继续导入') : t('保存设置')}</Btn>
+      </div>
+    )}
     <AddCustomProviderDialog open={customOpen} onClose={() => setCustomOpen(false)}
       onAuto={async draft => {
         const connection = toConnection(draft)

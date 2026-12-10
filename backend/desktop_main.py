@@ -40,10 +40,6 @@ class DesktopServiceManager:
     def __init__(self):
         self.config = get_desktop_config()
         self.app: Optional[FastAPI] = None
-        self.celery_app = None
-        self.celery_worker = None
-        self.celery_worker_process = None
-        self.celery_worker_thread = None
         self.server_thread: Optional[threading.Thread] = None
         self.is_running = False
         self.start_time: Optional[float] = None
@@ -89,13 +85,8 @@ class DesktopServiceManager:
             }
         
         return app
-    
-    def _start_celery_worker(self):
-        """桌面版不启动 Celery。Docker / 脚本模式仍用独立 worker。"""
-        self.celery_app = None
-        self.celery_worker = None
-        self.logger.info("桌面模式不启动 Celery；Studio 任务在本进程线程池执行")
-    
+
+    # 桌面模式不启动 Celery；Studio 任务在本进程线程池执行
     def _start_fastapi_server(self):
         """启动FastAPI服务器"""
         try:
@@ -123,10 +114,13 @@ class DesktopServiceManager:
             print(f"PORT={self.actual_port}", flush=True)
             print(f"BACKEND_URL=http://{self.config.host}:{self.actual_port}", flush=True)
             
-            # 将端口写入文件（备用方案）
+            # 将端口写入文件（备用方案；Windows 数据盘瞬时锁死或满盘时绝不阻断已监听的服务）
             port_file = self.config.paths.data_dir / "backend.port"
-            with open(port_file, 'w') as f:
-                f.write(str(self.actual_port))
+            try:
+                port_file.parent.mkdir(parents=True, exist_ok=True)
+                port_file.write_text(str(self.actual_port), encoding="utf-8")
+            except OSError as port_err:
+                self.logger.warning(f"写入备用端口文件失败（不影响主服务启动）: {port_err}")
             
             self.logger.info(f"🚀 后端服务启动在端口: {self.actual_port}")
             
@@ -137,9 +131,6 @@ class DesktopServiceManager:
             self.logger.error(f"❌ FastAPI 服务器启动失败: {e}")
             print(f"BACKEND_ERROR={e}", flush=True)
             self.is_running = False
-            if getattr(self, "celery_worker_process", None):
-                self.celery_worker_process.terminate()
-                self.celery_worker_process = None
             raise
     
     def start(self):
@@ -179,27 +170,7 @@ class DesktopServiceManager:
         
         try:
             self.logger.info("🛑 正在停止服务...")
-            
-            # 停止Celery Worker进程
-            if hasattr(self, 'celery_worker_process') and self.celery_worker_process:
-                try:
-                    self.celery_worker_process.terminate()
-                    # 等待进程优雅退出
-                    try:
-                        self.celery_worker_process.wait(timeout=5)
-                        self.logger.info("✅ Celery Worker 已停止")
-                    except subprocess.TimeoutExpired:
-                        self.logger.warning("Celery Worker 未能在5秒内停止，强制终止")
-                        self.celery_worker_process.kill()
-                        self.celery_worker_process.wait()
-                except Exception as e:
-                    self.logger.error(f"停止Celery Worker失败: {e}")
-                finally:
-                    self.celery_worker_process = None
 
-            if hasattr(self, 'celery_worker_thread') and self.celery_worker_thread:
-                self.celery_worker_thread = None
-            
             # 停止FastAPI服务器 - 使用优雅关闭而不是发送信号
             if self.server_thread and self.server_thread.is_alive():
                 # 等待服务器线程自然结束

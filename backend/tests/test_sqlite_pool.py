@@ -119,44 +119,12 @@ def test_session_scope_returns_connection_after_error(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def test_pipeline_adapter_closes_only_sessions_it_creates(tmp_path, monkeypatch):
-    from backend.services import pipeline_adapter as pad
-
-    closed = []
-
-    class FakeSession:
-        def close(self):
-            closed.append("owned")
-
-        def rollback(self):
-            return None
-
-    monkeypatch.setattr(pad, "SessionLocal", lambda: FakeSession())
-    owned = pad.PipelineAdapter(str(tmp_path))
-    assert owned._owns_db
-    owned.close()
-    assert closed == ["owned"]
-    owned.close()
-    assert closed == ["owned"]
-
-    external = FakeSession()
-
-    def _close_external():
-        closed.append("external")
-
-    external.close = _close_external
-    borrowed = pad.PipelineAdapter(str(tmp_path), task_id="task-1", db=external)
-    assert not borrowed._owns_db
-    borrowed.close()
-    assert closed == ["owned"]
-
-
 def test_request_and_worker_paths_do_not_drop_get_db():
     root = Path(__file__).resolve().parents[2]
     for rel in (
         "backend/api/v1/projects.py",
-        "backend/tasks/import_processing.py",
-        "backend/tasks/processing.py",
+        "backend/pipeline/import_errors.py",
+        "backend/pipeline/runner.py",
     ):
         text = (root / rel).read_text(encoding="utf-8")
         assert "next(get_db())" not in text, rel

@@ -1,75 +1,50 @@
 """Behavior tests for failure attribution: one snapshot, one reader, one terminal record."""
+import ast
+import asyncio
+import errno
+import inspect
 import json
-import re
 import os
+import re
+import socket
 import subprocess
 import sys
+import textwrap
+import threading
+import time
+import types
 from pathlib import Path
+from types import SimpleNamespace
+import urllib.error
 
-import pytest
-
-from backend.pipeline.failures import PipelineFailure
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from backend.services.studio import store
-
-from backend.core import llm_emit
-from backend.core import llm_telemetry as schema
-from backend.core.provider_presets import iter_providers
-from backend.services import ai_model_settings as ai
-from backend.services.studio import failure_identity
-import time
-from backend.services.studio import failure_identity, shutdown_marker, store
-import urllib.error
-from backend.services.studio import failure_identity, jobs, shutdown_marker, store
-from backend.services.studio.models import ImportOptions
-from backend.core.llm_manager import LLMManager
-import threading
-import textwrap
-import types
-from backend.services.studio import shutdown_marker, store
 import httpx
-
-from backend.core.failure_attribution import FailureKind, classify_failure
-from backend.core.sentry_setup import studio_failure_context
-from backend.tests.test_cloud_adapter_failure import cloud_adapter  # noqa: F401
-
-from backend.core import sentry_setup
-from backend.services.studio import intelligence
-from backend.tests.test_studio import client, root, source  # noqa: F401
-
-from backend.core import file_lock, llm_emit
-from backend.core.sentry_setup import STUDIO_ERROR_CODES, studio_error_code
-from backend.services.studio import failure_identity, store
-
-
-# the only readers: guard (every snapshot field, .get and [] reads, any variable name)
-
-import ast  # noqa: E402
-import errno
-import ast
-
 import openai
-from backend.core.sentry_setup import studio_error_code, studio_failure_context
-from backend.tests.test_content_failure_http_status import _outline_raises, pipeline  # noqa: F401
-import asyncio
-import inspect
-from types import SimpleNamespace
+import pytest
 import requests
 
-from backend.core import failure_attribution, llm_emit
+from backend.core import failure_attribution, file_lock, llm_emit, sentry_setup
+from backend.core import llm_telemetry as schema
+from backend.core.failure_attribution import (
+    AttributedError,
+    FailureAttribution,
+    FailureKind,
+    SNAPSHOT_FIELDS,
+    classify_failure,
+    export_attribution,
+)
+from backend.core.llm_manager import LLMManager
+from backend.core.provider_presets import iter_providers
+from backend.core.sentry_setup import STUDIO_ERROR_CODES, studio_error_code, studio_failure_context
 from backend.pipeline.failures import PipelineFailure, http_status_of
-
-from backend.services.studio import jobs, intelligence
-from backend.tests.success_rate_sql import figure, run_sql  # noqa: E402
-import socket
-from backend.core.sentry_setup import studio_error_code
-from backend.pipeline.failures import http_status_of
-
-from backend.core import failure_attribution, llm_emit, sentry_setup
-from backend.core.failure_attribution import AttributedError, FailureAttribution, SNAPSHOT_FIELDS, export_attribution
-"""each test fails on 3f8863cd and passes after the fix."""
+from backend.services import ai_model_settings as ai
+from backend.services.studio import failure_identity, intelligence, jobs, shutdown_marker, store
+from backend.services.studio.models import ImportOptions
+from backend.tests.success_rate_sql import figure, run_sql
+from backend.tests.test_cloud_adapter_failure import cloud_adapter  # noqa: F401
+from backend.tests.test_content_failure_http_status import _outline_raises, pipeline  # noqa: F401
+from backend.tests.test_studio import client, root, source  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 START = {'provider': 'deepseek', 'config_source': 'preset'}
@@ -1692,7 +1667,7 @@ SECRET_BODY = 'r29-private-asr-body'
 def test_import_subtitle_failure_keeps_the_transcription_snapshot(cloud_adapter):
     import pytest
     from backend.services import cloud_transcription as asr
-    from backend.tasks.import_processing import import_subtitle_failure
+    from backend.pipeline.import_errors import import_subtitle_failure
     settings = cloud_adapter.configure('qwen-audio-3.0-asr-flash', lambda request: httpx.Response(
         503, json={'error': {'message': SECRET_BODY}}, request=request))
     with pytest.raises(asr.CloudTranscriptionError) as caught:
@@ -2163,8 +2138,12 @@ NOT_SNAPSHOT_READERS = {
     ('backend/services/studio/store.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
     ('backend/services/studio/store.py', 'settle_generation'): 'ranks variant failures for the generation cause',
     ('backend/services/studio/store.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/recovery.py', 'settle_attempt'): 'writes the caller failure_stage onto the one terminal record',
+    ('backend/services/studio/store_parts/recovery.py', 'settle_generation'): 'ranks variant failures for the generation cause',
+    ('backend/services/studio/store_parts/persistence.py', '_ensure_failure_identity'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/project_completion.py', '_failure'): 'copies the chosen attempt cause onto the project index',
     ('backend/services/studio/store.py', 'fill'): "normalizes the job's own error_code/stage",
+    ('backend/services/studio/store_parts/persistence.py', 'fill'): "normalizes the job's own error_code/stage",
     ('backend/services/studio/vision_settings.py', '*'): 'vision settings',
     ('backend/api/v1/settings.py', 'get_settings'): 'model settings page',
     ('backend/api/v1/settings.py', 'get_current_provider'): 'model settings page',
@@ -2259,7 +2238,9 @@ def _ts_reads(path):
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_grep_no_attribution_reads_outside_the_one_reader():
     offenders = []
-    for path in [*(ROOT / 'backend/services/studio').glob('*.py'), ROOT / 'backend/core/llm_emit.py',
+    for path in [*(ROOT / 'backend/services/studio').glob('*.py'),
+                 *(ROOT / 'backend/services/studio/store_parts').glob('*.py'),
+                 ROOT / 'backend/core/llm_emit.py',
                  ROOT / 'backend/core/sentry_setup.py', *(ROOT / 'backend/api').rglob('*.py')]:
         offenders += _py_reads(path)
     for path in [ROOT / 'frontend/src/analytics/workflow.ts', *(ROOT / 'frontend/src/features/studio').rglob('*.ts*')]:
@@ -2533,12 +2514,18 @@ def test_i458_release_validation_comment_says_local_is_not_responsibility():
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_one_snapshot_factory():
-    for path in ('backend/core/llm_emit.py', 'backend/core/sentry_setup.py', 'backend/services/studio/store.py'):
-        text = (ROOT / path).read_text(encoding='utf-8')
+    targets = [
+        ROOT / 'backend/core/llm_emit.py',
+        ROOT / 'backend/core/sentry_setup.py',
+        ROOT / 'backend/services/studio/store.py',
+        *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py')),
+    ]
+    for path in targets:
+        text = path.read_text(encoding='utf-8')
         assert 'FailureAttribution(' not in text and 'FailureAttribution._make' not in text and '.build(' not in text, path
-    assert 'build_attribution' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
-    assert 'build_attribution' in (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/sentry_setup.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/core/llm_emit.py').read_text(encoding='utf-8')
+    assert 'build_attribution(' in (ROOT / 'backend/services/studio/store_parts/receipts.py').read_text(encoding='utf-8')
 
 
 @pytest.mark.usefixtures('isolated__r22_415')
@@ -2731,9 +2718,10 @@ def test_i503_a_new_local_error_in_the_same_run_with_the_same_code_replaces_the_
 
 @pytest.mark.usefixtures('isolated__r22_415')
 def test_i503_store_has_no_same_failure_rule():
-    text = (ROOT / 'backend/services/studio/store.py').read_text(encoding='utf-8')
-    assert "prior.get('error_code') == record.get('error_code')" not in text
-    assert 'same_failure' not in text and 'prior_snapshot' not in text
+    for path in [ROOT / 'backend/services/studio/store.py', *sorted((ROOT / 'backend/services/studio/store_parts').glob('*.py'))]:
+        text = path.read_text(encoding='utf-8')
+        assert "prior.get('error_code') == record.get('error_code')" not in text, path
+        assert 'same_failure' not in text and 'prior_snapshot' not in text, path
 
 
 # --- redaction boundaries: the snapshot is built before ``from None`` and rides on the safe error ------
@@ -2892,7 +2880,7 @@ def test_model_response_invalid_from_text_json(monkeypatch):
 # payload tests (test_r31_415_payload.py, frontend failure-attribution.test.cjs) are the guarantee now. What
 # stays here is the cheap structural part: one factory, one restore point.
 FACTORY_NAMES = {'FailureAttribution', '_make', 'from_fields'}
-RESTORE_ALLOWED = {('backend/services/studio/jobs.py', 'run_content')}
+RESTORE_ALLOWED = {('backend/services/studio/jobs_parts/content_analysis.py', 'run_content')}
 
 
 def py_offences(source, rel='<memory>'):
@@ -3844,9 +3832,9 @@ def test_i623_a_non_error_status_is_never_frozen(status):
 def test_i623_run_content_freezes_the_adapter_status_through_attributed(monkeypatch, tmp_path):
     """LOCK (mut31 M623-2): run_content freezes through attributed(), so a 302 never lands."""
     from backend.services.studio import jobs
-    from backend.tasks import processing
+    from backend.pipeline import runner
     result = {'success': False, 'error': '内容切片失败', 'result': {'http_status': 302, 'attribution': None}}
-    monkeypatch.setattr(processing.process_video_pipeline, 'apply', lambda **_k: SimpleNamespace(get=lambda: result))
+    monkeypatch.setattr(runner, 'process_video_pipeline', lambda **_k: result)
     video = tmp_path / 'input.mp4'
     video.write_bytes(b'')
     with pytest.raises(jobs.ContentRunError) as raised:

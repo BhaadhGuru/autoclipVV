@@ -37,8 +37,8 @@ test('quick import submits platform targets, branding and auto-starts to results
   './pasteStart':{claimBackgroundWhisperInstall:()=>false,importUrlKind: text => { try { const u = new URL(String(text||'').trim()); if (u.protocol!=='https:') return null; const h=u.hostname.toLowerCase(); if (h==='youtu.be'||h==='youtube.com'||h.endsWith('.youtube.com')) return 'youtube'; if (h==='b23.tv'||h==='bilibili.com'||h.endsWith('.bilibili.com')) return 'bilibili'; return null } catch { return null } },isVideoFile:()=>false,shouldArmAutostart: () => false, shouldAutoStart:()=>false,shouldBackgroundInstallWhisper:()=>false,UNDO_MS:3000},
   './importPreferencesStore':{readImportPreferences:()=>null},
   './types':{defaultImportOptions:{goal:'auto',language:'source',aspect:null,duration:null,instruction:''}},
-  './ImportPreferences':{default:'preferences'},'../../services/api':{speechApi:{installRuntime:async()=>({started:true,message:''})}},
-  './importReadiness':loadReadiness(),'./browserCookieRecovery':require('./load-ts.cjs').loadTs(path.join(__dirname,'../src/features/studio/browserCookieRecovery.ts')),'./settingsReturn':{SETTINGS_SAVED_EVENT:'autoclip:model-settings-saved'},'./TranscriptionGatePrompt':{default:'transcription-gate'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c)},close(){},install:async()=>{},retry:async()=>{}}]},'./BatchVideoImport': { default: () => null, batchSession: { items: [] } }, './studio.css':{},'./quick-output.css':{},
+  './ImportPreferences':{default:'preferences'},'./bilingualSrt':{detectBilingualSrtText:()=>false},'../../services/api':{speechApi:{installRuntime:async()=>({started:true,message:''})}},
+  './importReadiness':loadReadiness(),'./browserCookieRecovery':require('./load-ts.cjs').loadTs(path.join(__dirname,'../src/features/studio/browserCookieRecovery.ts')),'./settingsReturn':{SETTINGS_SAVED_EVENT:'autoclip:model-settings-saved'},'./TranscriptionGatePrompt':{default:'transcription-gate'},'./CalmAsrChoiceCard':{default:'calm-asr-card'},'./transcriptionRecovery':{isRecoveryCode:c=>['whisper_not_installed','whisper_install_failed','whisper_model_missing','whisper_model_failed','whisper_installing','whisper_model_downloading'].includes(c)},'./useTranscriptionRecovery':{useTranscriptionRecovery:()=>[{phase:'idle',percent:null},{open:(c)=>{(globalThis.__recoveryOpened||(globalThis.__recoveryOpened=[])).push(c)},close(){},install:async()=>{},retry:async()=>{}}]},'./BatchVideoImport': { default: () => null, batchSession: { items: [] } }, './studio.css':{},'./quick-output.css':{},
   '../settings/OutputCaptionsSetting':{OutputCaptionsSwitch:()=>null},'../settings/OutputBrandingSetting':{OutputBrandingSwitch:()=>null},
   './ImportSetupCard':{default:()=>null},
  })
@@ -65,16 +65,30 @@ const TOO_SHORT = '这段素材不足 3 分钟，做不了 YouTube 横屏。'
 const SKIP_OTHERS = 'YouTube 横屏会跳过，其他平台照常生成。'
 const PICK_ANOTHER = '请再选一个其他平台。'
 
-test('youtube landscape does not start until the rule is confirmed', async () => {
+async function withImportView(options, run) {
+  if (typeof options === 'function') {
+    run = options
+    options = {}
+  }
   const React = require('react')
-  const { act } = React
-  const h = React.createElement
   const { Window } = await import('happy-dom')
   const window = new Window({ url: 'http://localhost/' })
   const restore = installDom(window)
   const calls = []
+  if (options.duration != null) {
+    stubVideoDuration(window, options.duration)
+  }
   try {
-    const view = await mountImport(window, React, h, calls)
+    const view = await mountImport(window, React, React.createElement, calls, options)
+    await run({ window, React, act: React.act, view, calls })
+    await view.unmount()
+  } finally {
+    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
+  }
+}
+
+test('youtube landscape does not start until the rule is confirmed', async () => {
+  await withImportView(async ({ window, act, view, calls }) => {
     await flush(act)
     const box = view.host.querySelector('textarea')
     setValue(window, box, 'https://youtube.com/watch?v=abcdefghijk')
@@ -97,23 +111,11 @@ test('youtube landscape does not start until the rule is confirmed', async () =>
     await flush(act)
     assert.equal(calls.length, 1)
     assert.ok([...calls[0].entries()].some(([key, value]) => key === 'platforms' && value === 'youtube_long'))
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 test('a known short file with only youtube landscape cannot start', async () => {
-  const React = require('react')
-  const { act } = React
-  const h = React.createElement
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
-  stubVideoDuration(window, 90)
-  try {
-    const view = await mountImport(window, React, h, calls)
+  await withImportView({ duration: 90 }, async ({ window, act, view, calls }) => {
     await flush(act)
     await act(async () => { buttonText(view.host, '文件导入').click() })
     await act(async () => { buttonIncluding(view.host, 'YouTube 视频').click() })
@@ -136,23 +138,11 @@ test('a known short file with only youtube landscape cannot start', async () => 
     await flush(act)
     assert.equal(calls.length, 0)
     assert.equal(buttonText(document.body, '确认并开始'), undefined)
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 test('a known short file with another platform still confirms and starts', async () => {
-  const React = require('react')
-  const { act } = React
-  const h = React.createElement
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
-  stubVideoDuration(window, 90)
-  try {
-    const view = await mountImport(window, React, h, calls)
+  await withImportView({ duration: 90 }, async ({ window, act, view, calls }) => {
     await flush(act)
     await act(async () => { buttonText(view.host, '文件导入').click() })
     await act(async () => { buttonIncluding(view.host, 'YouTube 视频').click() })
@@ -172,23 +162,11 @@ test('a known short file with another platform still confirms and starts', async
     assert.equal(calls.length, 1)
     const platforms = [...calls[0].entries()].filter(([key]) => key === 'platforms').map(([, value]) => value)
     assert.deepEqual(platforms.sort(), ['douyin', 'youtube_long'])
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 test('a long enough file with only youtube landscape does not mention other platforms', async () => {
-  const React = require('react')
-  const { act } = React
-  const h = React.createElement
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
-  stubVideoDuration(window, 200)
-  try {
-    const view = await mountImport(window, React, h, calls)
+  await withImportView({ duration: 200 }, async ({ window, act, view, calls }) => {
     await flush(act)
     await act(async () => { buttonText(view.host, '文件导入').click() })
     await act(async () => { buttonIncluding(view.host, 'YouTube 视频').click() })
@@ -203,23 +181,11 @@ test('a long enough file with only youtube landscape does not mention other plat
     assert.equal(dialog.querySelector('p').textContent, NOTICE_ONLY)
     assert.equal(dialog.textContent.includes('其他平台仍会生成'), false)
     assert.ok(buttonText(dialog, '确认并开始'))
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 test('a long enough file with another platform still says the others will generate', async () => {
-  const React = require('react')
-  const { act } = React
-  const h = React.createElement
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
-  stubVideoDuration(window, 200)
-  try {
-    const view = await mountImport(window, React, h, calls)
+  await withImportView({ duration: 200 }, async ({ window, act, view }) => {
     await flush(act)
     await act(async () => { buttonText(view.host, '文件导入').click() })
     await act(async () => { buttonIncluding(view.host, 'YouTube 视频').click() })
@@ -230,22 +196,11 @@ test('a long enough file with another platform still says the others will genera
     const dialog = document.querySelector('[role="dialog"]')
     assert.ok(dialog.textContent.includes('其他平台仍会生成'))
     assert.equal(dialog.textContent.includes(SKIP_OTHERS), false)
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 test('confirm keeps the paste trigger that opened the gate', async () => {
-  const React = require('react')
-  const { act } = React
-  const h = React.createElement
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
-  try {
-    const view = await mountImport(window, React, h, calls, { flagValue: key => key === 'one_click_paste_start' ? 'autostart' : 'button' })
+  await withImportView({ flagValue: key => key === 'one_click_paste_start' ? 'autostart' : 'button' }, async ({ window, act, view, calls }) => {
     const realTimeout = window.setTimeout.bind(window)
     window.setTimeout = (fn, ms, ...args) => realTimeout(fn, ms === 3000 ? 0 : ms, ...args)
     await flush(act)
@@ -262,10 +217,7 @@ test('confirm keeps the paste trigger that opened the gate', async () => {
     await flush(act)
     assert.equal(calls.length, 1)
     assert.equal(view.started[0].trigger, 'paste')
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 function installDom(window) {
@@ -335,16 +287,8 @@ async function flush(act) {
 }
 
 test('leaving for cloud transcription preserves the original video and an attached SRT can finish the import', async () => {
-  const React = require('react')
-  const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'http://localhost/' })
-  const restore = installDom(window)
-  const calls = []
   const routes = []
-  try {
-    const view = await mountImport(window, React, React.createElement, calls, {
-      transcriberMissing: true, navigate: route => routes.push(route),
-    })
+  await withImportView({ transcriberMissing: true, navigate: route => routes.push(route) }, async ({ window, React, view, calls }) => {
     await React.act(async () => { buttonText(view.host, '文件导入').click() })
     const picker = view.host.querySelector('input[aria-label="视频文件"]')
     assert.equal(picker.hidden, true, 'the OS file input must not add an untranslated row')
@@ -371,10 +315,7 @@ test('leaving for cloud transcription preserves the original video and an attach
     assert.equal(calls[0].get('video').name, 'short.mp4')
     assert.equal(await calls[0].get('video').text(), 'x')
     assert.equal(calls[0].get('subtitle').name, 'clip.srt')
-    await view.unmount()
-  } finally {
-    try { window.happyDOM.abort?.(); window.close() } finally { restore() }
-  }
+  })
 })
 
 async function mountImport(window, React, h, calls, options = {}) {
@@ -422,6 +363,7 @@ async function mountImport(window, React, h, calls, options = {}) {
     './ImportPreferences': { default: () => null },
     '../../services/api': { speechApi: { installRuntime: async () => ({}), downloadModel: async () => ({}), getRuntimeStatus: async () => ({ status: 'installed' }), getModels: async () => [] } },
     './TranscriptionGatePrompt': { default: () => null },
+    './CalmAsrChoiceCard': { default: () => null },
     './transcriptionRecovery': { isRecoveryCode: () => false, probeConfig: () => ({}) },
     './useTranscriptionRecovery': { useTranscriptionRecovery: () => [{ phase: 'idle', percent: null }, { open() {}, close() {}, install: async () => {}, retry: async () => {} }] },
     '../settings/OutputCaptionsSetting': { OutputCaptionsSwitch: () => null }, '../settings/OutputBrandingSetting': { OutputBrandingSwitch: () => null },
