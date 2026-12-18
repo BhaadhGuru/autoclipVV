@@ -89,7 +89,7 @@ class CollectionService(BaseService[Collection, CollectionCreate, CollectionUpda
                         data = json.load(f)
                         deleted_collections = data.get('deleted_collection_ids', [])
                 except Exception as e:
-                    logger.warning(f"读取删除记录文件失败: {e}")
+                    logger.warning(f"Failed to read deleted collections record: {e}")
             
             # 添加新的删除记录
             if collection_id not in deleted_collections:
@@ -104,10 +104,10 @@ class CollectionService(BaseService[Collection, CollectionCreate, CollectionUpda
                 with open(deleted_collections_file, 'w', encoding='utf-8') as f:
                     json.dump(deleted_data, f, ensure_ascii=False, indent=2)
                 
-                logger.info(f"已更新删除记录文件: {deleted_collections_file}")
+                logger.info(f"Updated deleted collections record: {deleted_collections_file}")
             
         except Exception as e:
-            logger.error(f"更新删除记录文件失败: {e}")
+            logger.error(f"Failed to update deleted collections record: {e}")
             # 即使文件更新失败，数据库删除已经成功，所以返回True
         
         return True

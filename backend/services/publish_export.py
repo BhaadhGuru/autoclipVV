@@ -410,7 +410,7 @@ def export_clip(req: ExportRequest) -> Dict[str, Any]:
             cmd += ["-r", str(spec['fps']), "-fps_mode", "cfr"]
         cmd += ["-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", *render_limits.output_args(),
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-y", str(temp_output)]
-        logger.info("发布导出: %s", " ".join(cmd))
+        logger.info("Publish export: %s", " ".join(cmd))
         cmd, priority = render_limits.low_priority(cmd)
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="ignore", **priority)
         if proc.returncode != 0 or not temp_output.exists() or temp_output.stat().st_size == 0:
@@ -459,7 +459,7 @@ def _probe(path: Path) -> Dict[str, Any]:
             pass
         return out
     except Exception as e:  # noqa: BLE001
-        logger.debug(f"ffprobe 失败: {e}")
+        logger.debug(f"ffprobe failed: {e}")
         return {}
 
 
@@ -481,7 +481,7 @@ def _run_job(job_id: str, req: ExportRequest) -> None:
         with _jobs_lock:
             _jobs[job_id].update(status="completed", percent=100, result=result)
     except Exception as e:  # noqa: BLE001
-        logger.exception("发布导出失败")
+        logger.exception("Publish export failed")
         with _jobs_lock:
             _jobs[job_id].update(status="failed", percent=100, error=str(e)[:500])
 

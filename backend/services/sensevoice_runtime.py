@@ -153,7 +153,7 @@ def operation(*, wait_seconds: float = 0.0):
                     if not _is_lock_contention(exc) or wait <= 0 or time.monotonic() >= deadline:
                         raise RuntimeError('SenseVoice 正在准备或转写，请完成后重试') from None
                     if not waited_logged:
-                        logger.info('SenseVoice 正在忙，当前任务排队等待本地转写锁…')
+                        logger.info('SenseVoice is busy; task queued for local transcription lock')
                         waited_logged = True
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:

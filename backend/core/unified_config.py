@@ -164,7 +164,7 @@ class UnifiedConfig(BaseSettings):
                     file_settings = json.load(f)
                     self._merge_settings(file_settings)
             except Exception as e:
-                logger.warning(f"加载配置文件失败: {e}")
+                logger.warning(f"Failed to load configuration file: {e}")
         
         # 从环境变量加载
         self._load_from_env()
@@ -235,10 +235,10 @@ class UnifiedConfig(BaseSettings):
             with open(file_path, 'w', encoding='utf-8') as f:
                 json.dump(config_dict, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"配置已保存到: {file_path}")
+            logger.info(f"Configuration saved to: {file_path}")
             
         except Exception as e:
-            logger.error(f"保存配置文件失败: {e}")
+            logger.error(f"Failed to save configuration file: {e}")
             raise
     
     def _to_safe_dict(self) -> Dict[str, Any]:

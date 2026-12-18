@@ -93,7 +93,7 @@ async def create_collection(
                         db.commit()
         except Exception as gen_thumb_err:
             # 生成缩略图失败不影响创建流程
-            logger.warning(f"创建合集后自动生成缩略图失败: {gen_thumb_err}")
+            logger.warning(f"Failed to auto-generate thumbnail after creating collection: {gen_thumb_err}")
         # Convert to response schema
         status_obj = getattr(collection, 'status', None)
         status_value = status_obj.value if hasattr(status_obj, 'value') else 'created'
@@ -143,7 +143,7 @@ async def get_collections(
 @router.get("/{collection_id}", response_model=CollectionResponse)
 async def get_collection(
     collection_id: str,
-    include_content: bool = Query(False, description="是否包含完整内容"),
+    include_content: bool = Query(False, description="Include full collection content"),
     collection_service: CollectionService = Depends(get_collection_service)
 ):
     """Get a collection by ID (优化存储模式)."""
@@ -397,7 +397,7 @@ async def generate_collection_title(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"生成合集标题失败: {e}")
+        logger.error(f"Failed to generate collection title: {e}")
         raise HTTPException(status_code=500, detail=f"生成合集标题失败: {str(e)}")
 
 
@@ -430,5 +430,5 @@ async def update_collection_title(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"更新合集标题失败: {e}")
+        logger.error(f"Failed to update collection title: {e}")
         raise HTTPException(status_code=500, detail=f"更新合集标题失败: {str(e)}")

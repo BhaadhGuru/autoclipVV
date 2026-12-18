@@ -54,7 +54,7 @@ async def debug_publish_message(message: PublishMessage):
         
         await redis_client.aclose()
         
-        logger.info(f"调试发布消息: {channel} -> {result} 个订阅者")
+        logger.info(f"Debug published message: {channel} -> {result} subscribers")
         
         return {
             "success": True,
@@ -64,7 +64,7 @@ async def debug_publish_message(message: PublishMessage):
         }
         
     except Exception as e:
-        logger.error(f"调试发布消息失败: {e}")
+        logger.error(f"Failed to publish debug message: {e}")
         raise HTTPException(status_code=500, detail=f"发布失败: {str(e)}")
 
 @router.get("/debug/subscriptions")
@@ -82,7 +82,7 @@ async def debug_get_subscriptions():
             }
             
     except Exception as e:
-        logger.error(f"获取订阅状态失败: {e}")
+        logger.error(f"Failed to get subscription status: {e}")
         raise HTTPException(status_code=500, detail=f"获取失败: {str(e)}")
 
 @router.get("/debug/redis-info")
@@ -109,6 +109,6 @@ async def debug_redis_info():
         }
         
     except Exception as e:
-        logger.error(f"获取Redis信息失败: {e}")
+        logger.error(f"Failed to get Redis info: {e}")
         raise HTTPException(status_code=500, detail=f"获取失败: {str(e)}")
 

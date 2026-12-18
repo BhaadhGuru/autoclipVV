@@ -86,12 +86,12 @@ def process_video_pipeline(
         处理结果
     """
     task_id = self.request.id
-    logger.info(f"开始处理视频流水线: {project_id}, 任务ID: {task_id}")
+    logger.info(f"Starting video pipeline processing: {project_id}, task_id: {task_id}")
 
     # 并发去重：同一项目已有流水线在跑就直接跳过本次重复派发
     with _active_pipeline_lock:
         if project_id in _active_pipeline_projects:
-            logger.warning(f"项目 {project_id} 已有流水线在运行，跳过重复任务 {task_id}")
+            logger.warning(f"Project {project_id} already has a running pipeline; skipping duplicate task {task_id}")
             return {
                 "success": False,
                 "skipped": True,
@@ -174,7 +174,7 @@ def process_video_pipeline(
                 if project and not clips_only:
                     project.status = ProjectStatus.FAILED
                     project.updated_at = datetime.utcnow()
-                    logger.info(f"项目状态已更新为失败: {project_id}")
+                    logger.info(f"Project status updated to failed: {project_id}")
 
                 db.commit()
 
@@ -207,7 +207,7 @@ def process_video_pipeline(
                     project.status = ProjectStatus.COMPLETED
                     project.completed_at = datetime.utcnow()
                     project.updated_at = datetime.utcnow()
-                    logger.info(f"项目状态已更新为已完成: {project_id}")
+                    logger.info(f"Project status updated to completed: {project_id}")
 
                 db.commit()
 
@@ -218,7 +218,7 @@ def process_video_pipeline(
                 #     notification_service.send_processing_complete(project_id, task_id, result)
                 # )
 
-                logger.info(f"视频流水线处理完成: {project_id}")
+                logger.info(f"Video pipeline processing completed: {project_id}")
                 outcome = {
                     "success": True,
                     "project_id": project_id,
@@ -229,7 +229,7 @@ def process_video_pipeline(
         return outcome
 
     except ProjectDeleted:
-        logger.info("项目已删除，流水线已停止: %s", project_id)
+        logger.info("Project deleted; pipeline stopped: %s", project_id)
         raise
     except Exception as e:
         error_msg = f"视频流水线处理失败: {str(e)}"
@@ -248,11 +248,11 @@ def process_video_pipeline(
                     if project and not clips_only:
                         project.status = ProjectStatus.FAILED
                         project.updated_at = datetime.utcnow()
-                        logger.info(f"项目状态已更新为失败: {project_id}")
+                        logger.info(f"Project status updated to failed: {project_id}")
 
                     db.commit()
         except Exception as db_error:
-            logger.error(f"更新任务状态失败: {str(db_error)}")
+            logger.error(f"Failed to update task status: {str(db_error)}")
         
         # 发送错误通知
         run_async_notification(
@@ -279,7 +279,7 @@ def process_single_step(self, project_id: str, step: str, config: Dict[str, Any]
         处理结果
     """
     task_id = self.request.id
-    logger.info(f"开始处理单个步骤: {project_id}, 步骤: {step}, 任务ID: {task_id}")
+    logger.info(f"Starting single step processing: {project_id}, step: {step}, task_id: {task_id}")
     
     try:
         # 发送开始通知
@@ -337,7 +337,7 @@ def process_single_step(self, project_id: str, step: str, config: Dict[str, Any]
                 notification_service.send_processing_complete(project_id, task_id, result)
             )
             
-            logger.info(f"单个步骤处理完成: {project_id}, 步骤: {step}")
+            logger.info(f"Single step completed: {project_id}, step: {step}")
             return result
             
         finally:
@@ -370,7 +370,7 @@ def retry_processing_step(self, project_id: str, step: str, config: Dict[str, An
         处理结果
     """
     task_id = self.request.id
-    logger.info(f"开始重试处理步骤: {project_id}, 步骤: {step}, 任务ID: {task_id}")
+    logger.info(f"Starting retry of processing step: {project_id}, step: {step}, task_id: {task_id}")
     
     try:
         # 发送开始通知

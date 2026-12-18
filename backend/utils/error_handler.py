@@ -173,7 +173,7 @@ def retry_with_backoff(config: Optional[RetryConfig] = None):
                     last_exception = e
                     
                     if attempt == config.max_retries:
-                        logger.error(f"函数 {func.__name__} 在 {config.max_retries} 次重试后失败: {e}")
+                        logger.error(f"Function {func.__name__} failed after {config.max_retries} retries: {e}")
                         raise e
                     
                     # 计算延迟时间
@@ -182,7 +182,7 @@ def retry_with_backoff(config: Optional[RetryConfig] = None):
                         config.max_delay
                     )
                     
-                    logger.warning(f"函数 {func.__name__} 第 {attempt + 1} 次尝试失败，{delay}秒后重试: {e}")
+                    logger.warning(f"Function {func.__name__} attempt {attempt + 1} failed; retrying in {delay}s: {e}")
                     time.sleep(delay)
             
             if last_exception:

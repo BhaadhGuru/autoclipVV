@@ -108,7 +108,7 @@ def test_failing_chunk_logs_ids_without_content(stage, tmp_path, monkeypatch, ca
     if stage in {"retry", "degrade"}:
         manager_logs = [record.getMessage() for record in caplog.records
                         if record.name == "backend.core.llm_manager" and record.levelno >= logging.WARNING]
-        assert any("重试" in message for message in manager_logs)
+        assert any(("retrying" in message.lower() or "switching to candidate" in message.lower() or "重试" in message) for message in manager_logs)
         assert any("same-provider" in message for message in manager_logs) == (stage == "degrade")
         for message in manager_logs:
             for identifier in (f"step={step}", f"project_id={PROJECT}", "chunk_index=0", "clip_ids=17"):

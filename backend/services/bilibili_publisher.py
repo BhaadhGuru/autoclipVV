@@ -143,12 +143,12 @@ def load_config() -> BilibiliConfig:
                 nickname = str(data.get("nickname") or "").strip()
                 uid = str(data.get("uid") or "").strip()
         except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+            logger.warning("Failed to read %s: %s", path, exc)
     if env_cookie:
         try:
             parsed = parse_cookie(env_cookie)
         except BilibiliError:
-            logger.warning("环境变量 BILIBILI_COOKIE 缺少投稿所需字段")
+            logger.warning("BILIBILI_COOKIE env var is missing required submission fields")
             return BilibiliConfig(source="none")
         env_uid = parsed.get("DedeUserID", "")
         env_nickname = nickname if (uid and env_uid and uid == env_uid) else ""
@@ -686,10 +686,10 @@ def upload_video(
         except BilibiliError as exc:
             if exc.status_code in (401, 403, 429):
                 raise
-            logger.warning("B 站 UPOS 线路 %s 上传失败，尝试切换线路: %s", upcdn, exc)
+            logger.warning("Bilibili UPOS route %s upload failed; switching route: %s", upcdn, exc)
             line_errors.append(f"{upcdn}: {exc}")
         except requests.RequestException as exc:
-            logger.warning("B 站 UPOS 线路 %s 网络异常，尝试切换线路: %s", upcdn, type(exc).__name__)
+            logger.warning("Bilibili UPOS route %s network error; switching route: %s", upcdn, type(exc).__name__)
             line_errors.append(f"{upcdn}: {type(exc).__name__}")
     if not used_line:
         raise BilibiliError(f"B 站视频上传失败，已尝试所有线路（{'；'.join(line_errors)}）")
@@ -704,9 +704,9 @@ def upload_video(
         cover_url = upload_cover(cookie, jpeg, session=http)
     except BilibiliError as exc:
         # 封面失败不挡投稿：创作中心多数账号仍接受空封面，由平台自动截帧。
-        logger.warning("B 站封面未上传，继续投稿: %s", exc)
+        logger.warning("Bilibili cover upload failed; continuing submission: %s", exc)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("B 站封面未上传，继续投稿: %s", exc)
+        logger.warning("Bilibili cover upload failed; continuing submission: %s", exc)
     body = build_submit(
         title=title,
         description=description,
@@ -913,10 +913,10 @@ def _run_job(job_id: str, req: BilibiliPublishRequest) -> None:
         )
     except BilibiliError as exc:
         from backend.core.log_redaction import redact_text
-        logger.warning("B 站投稿未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
+        logger.warning("Bilibili submission incomplete: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
         job.update(status="failed", error=str(exc)[:500])
     except Exception as exc:
-        logger.exception("B 站投稿失败")
+        logger.exception("Bilibili submission failed")
         job.update(status="failed", error=str(exc)[:500])
     _remember_job(job)
 

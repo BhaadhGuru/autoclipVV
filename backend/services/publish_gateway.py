@@ -150,7 +150,7 @@ class ZernioGateway:
                 reconnect_platforms=reconnect,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("读取 Zernio 账号列表失败: %s", exc)
+            logger.warning("Failed to list Zernio accounts: %s", exc)
             return GatewayStatus(id=self.id, configured=True, source=cfg.source, error=str(exc)[:300])
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
@@ -183,7 +183,7 @@ class UploadPostGateway:
                 account_label=str(selected.get("username") or cfg.user) if selected else cfg.user,
             )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("读取 Upload-Post profile 列表失败: %s", exc)
+            logger.warning("Failed to list Upload-Post profiles: %s", exc)
             return GatewayStatus(id=self.id, configured=True, source=cfg.source, account_label=cfg.user, error=str(exc)[:300])
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:

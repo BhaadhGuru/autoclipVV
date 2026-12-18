@@ -255,7 +255,7 @@ def _register_project(req: RunRequest, video_path: Path) -> None:
             from backend.utils.thumbnail_generator import generate_project_thumbnail
             thumbnail = generate_project_thumbnail(req.project_id, video_path)
         except Exception as e:  # noqa: BLE001
-            logger.debug(f"缩略图生成失败: {e}")
+            logger.debug(f"Thumbnail generation failed: {e}")
         project = Project(
             id=req.project_id,
             name=req.name or req.video.stem,
@@ -304,7 +304,7 @@ def _set_project_status(project_id: str, status: str, error: Optional[str] = Non
         finally:
             db.close()
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"更新项目状态失败: {e}")
+        logger.warning(f"Failed to update project status: {e}")
 
 
 def prepare_project(req: RunRequest, link: bool = True) -> Path:
@@ -503,7 +503,7 @@ def _db_projects() -> Dict[str, Dict[str, Any]]:
         finally:
             db.close()
     except Exception as e:  # noqa: BLE001
-        logger.debug(f"读取数据库项目失败: {e}")
+        logger.debug(f"Failed to read project from DB: {e}")
         return {}
 
 

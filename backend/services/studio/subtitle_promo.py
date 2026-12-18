@@ -22,6 +22,22 @@ class PromoResponse(BaseModel):
     drafts: list[PromoChoice] = Field(min_length=1, max_length=3)
 
 
+_PROMO_PROMPT_ZH = (
+    '根据字幕证据选择适合分享推广的完整片段，输出1至3条草稿。'
+    '返回 {"drafts":[{"candidate":0,"title":"标题","hook":"简短开头文字"}]}。'
+    'candidate只能选择输入编号；尽量选择不同主题，不为数量重复同一片段。'
+    '标题和开头必须有字幕事实依据，不虚构玩法、价格、承诺、胜负或投放效果。'
+    '这些是待人工复核的推广草稿，不是已验证广告。不得改变镜头起止范围。'
+)
+_PROMO_PROMPT_EN = (
+    'Select complete clips suitable for promotional sharing based on the subtitle evidence and output 1 to 3 drafts. '
+    'Return JSON only: {"drafts":[{"candidate":0,"title":"Title","hook":"Short opening hook"}]}. '
+    'candidate must be an input index; prefer distinct topics and do not repeat the same clip to pad count. '
+    'Titles and hooks must be grounded strictly in subtitle facts—never invent gameplay, pricing, guarantees, outcomes, or ad performance. '
+    'These are promotional drafts awaiting human review, not verified ads. Do not alter shot start or end times.'
+)
+
+
 def make_promos(project_id, clips, preferences, source_duration, instruction=''):
     candidates = make_highlights(clips, preferences, source_duration)
     entries = _load_srt_entries(project_id)
@@ -37,12 +53,10 @@ def make_promos(project_id, clips, preferences, source_duration, instruction='')
             evidence.append({'candidate': i, 'transcript': transcript})
     if not evidence:
         raise UserFacingError('推广草稿需要可用字幕证据，请检查字幕后重试；原素材已保留')
+    from backend.core.output_language import is_zh, resolve_output_language
+    prompt = _PROMO_PROMPT_ZH if is_zh(resolve_output_language(preferences.language, fallback='zh')) else _PROMO_PROMPT_EN
     answer = intelligence.text_json(
-        '根据字幕证据选择适合分享推广的完整片段，输出1至3条草稿。'
-        '返回 {"drafts":[{"candidate":0,"title":"标题","hook":"简短开头文字"}]}。'
-        'candidate只能选择输入编号；尽量选择不同主题，不为数量重复同一片段。'
-        '标题和开头必须有字幕事实依据，不虚构玩法、价格、承诺、胜负或投放效果。'
-        '这些是待人工复核的推广草稿，不是已验证广告。不得改变镜头起止范围。',
+        prompt,
         {'candidates': evidence, 'language': preferences.language, 'instruction': instruction[:1000]})
     try:
         response = PromoResponse.model_validate(answer)

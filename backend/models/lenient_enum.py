@@ -81,7 +81,7 @@ class LenientEnum(SAEnum):
         if len(shown) > 80:
             shown = shown[:80] + "…"
         logger.warning(
-            "数据库枚举 %s 含未识别值 %r，读取时按 %s 处理",
+            "Database enum %s has unrecognized value %r; treating as %s on read",
             getattr(self, "name", None),
             shown,
             getattr(fallback, "name", fallback),

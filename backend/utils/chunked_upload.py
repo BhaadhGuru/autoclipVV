@@ -141,7 +141,7 @@ class ChunkedUploadManager:
         # 保存会话
         self.active_sessions[upload_id] = session
         
-        logger.info(f"创建上传会话: {upload_id}, 文件: {filename}, 大小: {file_size}, 分片数: {total_chunks}")
+        logger.info(f"Created upload session: {upload_id}, file: {filename}, size: {file_size}, chunks: {total_chunks}")
         
         return session
     
@@ -190,7 +190,7 @@ class ChunkedUploadManager:
         if len(session.uploaded_chunks) == session.total_chunks:
             session.status = UploadStatus.COMPLETED
         
-        logger.info(f"上传分片成功: {upload_id}, 分片: {chunk_number}, 进度: {len(session.uploaded_chunks)}/{session.total_chunks}")
+        logger.info(f"Uploaded chunk: {upload_id}, chunk: {chunk_number}, progress: {len(session.uploaded_chunks)}/{session.total_chunks}")
         
         return True
     
@@ -211,7 +211,7 @@ class ChunkedUploadManager:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         
         # 合并分片
-        logger.info(f"开始合并分片: {upload_id}")
+        logger.info(f"Starting chunk merge: {upload_id}")
         
         with open(output_path, 'wb') as output_file:
             for chunk_number in range(session.total_chunks):
@@ -232,7 +232,7 @@ class ChunkedUploadManager:
         if merged_hash != session.file_hash:
             raise ValueError(f"合并后文件哈希不匹配: 期望 {session.file_hash}, 实际 {merged_hash}")
         
-        logger.info(f"分片合并完成: {upload_id}, 输出: {output_path}")
+        logger.info(f"Chunk merge complete: {upload_id}, output: {output_path}")
         
         return True
     
@@ -252,7 +252,7 @@ class ChunkedUploadManager:
         # 从活跃会话中移除
         del self.active_sessions[upload_id]
         
-        logger.info(f"清理上传会话: {upload_id}")
+        logger.info(f"Cleaned up upload session: {upload_id}")
         
         return True
     
@@ -308,7 +308,7 @@ class ChunkedUploadManager:
         # 清理临时文件
         await self.cleanup_session(upload_id)
         
-        logger.info(f"取消上传: {upload_id}")
+        logger.info(f"Upload cancelled: {upload_id}")
         
         return True
     
@@ -328,7 +328,7 @@ class ChunkedUploadManager:
         for upload_id in expired_sessions:
             asyncio.create_task(self.cleanup_session(upload_id))
         
-        logger.info(f"清理过期会话: {len(expired_sessions)} 个")
+        logger.info(f"Cleaned up {len(expired_sessions)} expired upload session(s)")
         
         return len(expired_sessions)
 

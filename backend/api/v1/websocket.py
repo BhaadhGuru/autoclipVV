@@ -44,10 +44,10 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                 await handle_client_message(user_id, message)
                 
             except WebSocketDisconnect:
-                logger.info(f"用户 {user_id} 主动断开连接")
+                logger.info(f"User {user_id} disconnected intentionally")
                 break
             except json.JSONDecodeError:
-                logger.error(f"用户 {user_id} 发送的消息格式错误")
+                logger.error(f"Malformed message sent by user {user_id}")
                 try:
                     error_message = WebSocketMessage.create_error_notification(
                         "message_format_error",
@@ -59,7 +59,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                     # 如果发送失败，说明连接已断开，直接退出
                     break
             except Exception as e:
-                logger.error(f"处理用户 {user_id} 消息时出错: {e}")
+                logger.error(f"Error handling message from user {user_id}: {e}")
                 try:
                     error_message = WebSocketMessage.create_error_notification(
                         "processing_error",
@@ -72,20 +72,20 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
                     break
     
     except WebSocketDisconnect:
-        logger.info(f"用户 {user_id} 断开连接")
+        logger.info(f"User {user_id} disconnected")
     except Exception as e:
-        logger.error(f"WebSocket连接异常: {e}")
+        logger.error(f"WebSocket connection error: {e}")
     finally:
         # 按顺序清理：先取消订阅，再断开连接
         try:
             await websocket_gateway_service.unsubscribe_user_from_all_tasks(user_id)
         except Exception as e:
-            logger.error(f"清理用户订阅失败: {e}")
+            logger.error(f"Failed to clean up user subscriptions: {e}")
         
         try:
             await manager.disconnect(user_id)
         except Exception as e:
-            logger.error(f"断开用户连接失败: {e}")
+            logger.error(f"Failed to disconnect user: {e}")
 
 async def handle_client_message(user_id: str, message: Dict[str, Any]):
     """处理客户端消息"""
@@ -220,7 +220,7 @@ async def handle_client_message(user_id: str, message: Dict[str, Any]):
             )["timestamp"]
         }
         await manager.send_personal_message(response, user_id)
-        logger.debug(f"用户 {user_id} 心跳检测 - 已回复pong")
+        logger.debug(f"User {user_id} heartbeat - replied pong")
     
     elif message_type == "get_status":
         # 获取连接状态
@@ -266,7 +266,7 @@ async def broadcast_message(message: Dict[str, Any]):
         await manager.broadcast(message)
         return {"status": "success", "message": "消息广播成功"}
     except Exception as e:
-        logger.error(f"广播消息失败: {e}")
+        logger.error(f"Failed to broadcast message: {e}")
         raise HTTPException(status_code=500, detail=f"广播消息失败: {e}")
 
 @router.post("/ws/broadcast/{topic}")
@@ -276,7 +276,7 @@ async def broadcast_to_topic(topic: str, message: Dict[str, Any]):
         await manager.broadcast_to_topic(message, topic)
         return {"status": "success", "message": f"消息已广播给主题 {topic} 的订阅者"}
     except Exception as e:
-        logger.error(f"广播消息给主题 {topic} 失败: {e}")
+        logger.error(f"Failed to broadcast message to topic {topic}: {e}")
         raise HTTPException(status_code=500, detail=f"广播消息失败: {e}")
 
 @router.post("/ws/send/{user_id}")
@@ -286,5 +286,5 @@ async def send_to_user(user_id: str, message: Dict[str, Any]):
         await manager.send_personal_message(message, user_id)
         return {"status": "success", "message": f"消息已发送给用户 {user_id}"}
     except Exception as e:
-        logger.error(f"发送消息给用户 {user_id} 失败: {e}")
+        logger.error(f"Failed to send message to user {user_id}: {e}")
         raise HTTPException(status_code=500, detail=f"发送消息失败: {e}")

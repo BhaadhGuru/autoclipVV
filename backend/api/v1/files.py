@@ -25,7 +25,7 @@ router = APIRouter(prefix="/files", tags=["文件管理"])
 @router.post("/upload")
 async def upload_files(
     files: List[UploadFile] = File(...),
-    project_id: str = Query(..., description="项目ID"),
+    project_id: str = Query(..., description="Project ID"),
     db: Session = Depends(get_db)
 ):
     """
@@ -87,7 +87,7 @@ async def upload_files(
         # 提交数据库更改
         db.commit()
         
-        logger.info(f"项目 {project_id} 上传了 {len(uploaded_files)} 个文件")
+        logger.info(f"Project {project_id} uploaded {len(uploaded_files)} files")
         
         return {
             "success": True,
@@ -97,7 +97,7 @@ async def upload_files(
         }
         
     except Exception as e:
-        logger.error(f"文件上传失败: {e}")
+        logger.error(f"File upload failed: {e}")
         raise HTTPException(status_code=500, detail=f"文件上传失败: {str(e)}")
 
 @router.get("/clips/{clip_id}/content")
@@ -139,7 +139,7 @@ async def get_clip_content(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取切片内容失败: {e}")
+        logger.error(f"Failed to get clip content: {e}")
         raise HTTPException(status_code=500, detail=f"获取切片内容失败: {str(e)}")
 
 @router.get("/collections/{collection_id}/content")
@@ -181,7 +181,7 @@ async def get_collection_content(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取合集内容失败: {e}")
+        logger.error(f"Failed to get collection content: {e}")
         raise HTTPException(status_code=500, detail=f"获取合集内容失败: {str(e)}")
 
 @router.get("/clips/{clip_id}/download")
@@ -217,7 +217,7 @@ async def download_clip_file(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"下载切片文件失败: {e}")
+        logger.error(f"Failed to download clip file: {e}")
         raise HTTPException(status_code=500, detail=f"下载切片文件失败: {str(e)}")
 
 @router.get("/projects/{project_id}/clips/{clip_id}")
@@ -269,7 +269,7 @@ async def get_project_clip_video(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取项目切片视频失败: {e}")
+        logger.error(f"Failed to get project clip video: {e}")
         raise HTTPException(status_code=500, detail=f"获取项目切片视频失败: {str(e)}")
 
 @router.get("/collections/{collection_id}/download")
@@ -305,7 +305,7 @@ async def download_collection_file(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"下载合集文件失败: {e}")
+        logger.error(f"Failed to download collection file: {e}")
         raise HTTPException(status_code=500, detail=f"下载合集文件失败: {str(e)}")
 
 @router.get("/projects/{project_id}/collections/{collection_id}")
@@ -356,7 +356,7 @@ async def get_project_collection_video(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取项目合集视频失败: {e}")
+        logger.error(f"Failed to get project collection video: {e}")
         raise HTTPException(status_code=500, detail=f"获取项目合集视频失败: {str(e)}")
 
 @router.get("/projects/{project_id}/storage-info")
@@ -392,13 +392,13 @@ async def get_project_storage_info(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取项目存储信息失败: {e}")
+        logger.error(f"Failed to get project storage info: {e}")
         raise HTTPException(status_code=500, detail=f"获取项目存储信息失败: {str(e)}")
 
 @router.delete("/projects/{project_id}/cleanup")
 async def cleanup_project_files(
     project_id: str,
-    keep_days: int = Query(30, description="保留天数"),
+    keep_days: int = Query(30, description="Retention days"),
     db: Session = Depends(get_db)
 ):
     """
@@ -425,5 +425,5 @@ async def cleanup_project_files(
         }
         
     except Exception as e:
-        logger.error(f"清理项目文件失败: {e}")
+        logger.error(f"Failed to clean up project files: {e}")
         raise HTTPException(status_code=500, detail=f"清理项目文件失败: {str(e)}")

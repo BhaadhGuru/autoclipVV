@@ -190,7 +190,7 @@ class BilibiliDownloader:
             
             # 如果第一次尝试没有找到字幕，尝试不同的字幕获取策略
             if not subtitle_path:
-                logger.info("第一次字幕下载失败，尝试备用策略...")
+                logger.info("Primary subtitle download failed; trying fallback strategy...")
                 subtitle_path = await self._try_alternative_subtitle_strategies(url, safe_title)
             
             if progress_callback:
@@ -202,7 +202,7 @@ class BilibiliDownloader:
                 'video_info': video_info.to_dict()
             }
             
-            logger.info(f"下载完成: {video_info.title}")
+            logger.info(f"Download completed: {video_info.title}")
             return result
             
         except Exception as e:
@@ -223,18 +223,18 @@ class BilibiliDownloader:
             try:
                 subtitle_path = await strategy(url, safe_title)
                 if subtitle_path:
-                    logger.info(f"备用字幕策略成功: {strategy.__name__}")
+                    logger.info(f"Fallback subtitle strategy succeeded: {strategy.__name__}")
                     return subtitle_path
             except Exception as e:
-                logger.warning(f"备用字幕策略失败 {strategy.__name__}: {e}")
+                logger.warning(f"Fallback subtitle strategy failed {strategy.__name__}: {e}")
                 continue
         
-        logger.warning("所有字幕获取策略都失败了")
+        logger.warning("All subtitle acquisition strategies failed")
         return None
     
     async def _try_download_with_different_langs(self, url: str, safe_title: str) -> Optional[Path]:
         """尝试下载不同语言的字幕"""
-        logger.info("尝试下载不同语言的字幕...")
+        logger.info("Trying subtitle downloads in alternate languages...")
         
         # 尝试不同的字幕语言组合
         lang_combinations = [
@@ -270,14 +270,14 @@ class BilibiliDownloader:
                     return subtitle_path
                     
             except Exception as e:
-                logger.debug(f"尝试语言 {langs} 失败: {e}")
+                logger.debug(f"Attempt for languages {langs} failed: {e}")
                 continue
         
         return None
     
     async def _try_download_without_cookies(self, url: str, safe_title: str) -> Optional[Path]:
         """尝试不使用cookies下载字幕（某些公开字幕可能不需要登录）"""
-        logger.info("尝试不使用cookies下载字幕...")
+        logger.info("Trying subtitle download without cookies...")
         
         try:
             ydl_opts = {
@@ -299,12 +299,12 @@ class BilibiliDownloader:
             return subtitle_path
             
         except Exception as e:
-            logger.debug(f"不使用cookies下载失败: {e}")
+            logger.debug(f"Download without cookies failed: {e}")
             return None
     
     async def _try_extract_from_video_metadata(self, url: str, safe_title: str) -> Optional[Path]:
         """尝试从视频元数据中提取字幕信息"""
-        logger.info("尝试从视频元数据提取字幕信息...")
+        logger.info("Trying to extract subtitle info from video metadata...")
         
         try:
             # 获取视频详细信息
@@ -324,14 +324,14 @@ class BilibiliDownloader:
             auto_subtitles = info_dict.get('automatic_captions', {})
             
             if subtitles or auto_subtitles:
-                logger.info(f"发现字幕信息: {list(subtitles.keys()) + list(auto_subtitles.keys())}")
+                logger.info(f"Found subtitle tracks: {list(subtitles.keys()) + list(auto_subtitles.keys())}")
                 # 这里可以进一步处理字幕信息
                 return None  # 暂时返回None，后续可以扩展
             
             return None
             
         except Exception as e:
-            logger.debug(f"提取视频元数据失败: {e}")
+            logger.debug(f"Failed to extract video metadata: {e}")
             return None
     
     def _download_sync(self, url: str, ydl_opts: Dict[str, Any]):
@@ -395,7 +395,7 @@ class BilibiliDownloader:
     
     def _find_downloaded_subtitle(self, title: str) -> Optional[Path]:
         """查找下载的字幕文件 - 简化版本，专注AI字幕"""
-        logger.info(f"正在查找字幕文件，标题: {title}")
+        logger.info(f"Searching for subtitle file, title: {title}")
         
         # 首先检查AI字幕文件
         ai_subtitle_path = self.download_dir / f"{title}.ai-zh.srt"
@@ -404,22 +404,22 @@ class BilibiliDownloader:
             standard_path = self.download_dir / f"{title}.srt"
             if not standard_path.exists():
                 ai_subtitle_path.rename(standard_path)
-                logger.info(f"重命名AI字幕文件: {title}.ai-zh.srt -> {title}.srt")
+                logger.info(f"Renamed AI subtitle file: {title}.ai-zh.srt -> {title}.srt")
                 return standard_path
             return ai_subtitle_path
         
         # 检查是否已经是标准格式
         standard_path = self.download_dir / f"{title}.srt"
         if standard_path.exists():
-            logger.info(f"找到标准字幕文件: {title}.srt")
+            logger.info(f"Found standard subtitle file: {title}.srt")
             return standard_path
         
         # 模糊匹配字幕文件
         for file_path in self.download_dir.glob(f"{title}*.srt"):
-            logger.info(f"找到字幕文件: {file_path.name}")
+            logger.info(f"Found subtitle file: {file_path.name}")
             return file_path
         
-        logger.warning(f"未找到字幕文件，标题: {title}")
+        logger.warning(f"Subtitle file not found, title: {title}")
         return None
     
     def _convert_vtt_to_srt(self, vtt_path: Path, srt_path: Path):
@@ -467,7 +467,7 @@ class BilibiliDownloader:
                 srt_file.write('\n'.join(srt_lines))
                 
         except Exception as e:
-            logger.error(f"VTT转SRT转换失败: {e}")
+            logger.error(f"VTT to SRT conversion failed: {e}")
             raise
     
     def cleanup_temp_files(self, title: str):
@@ -478,7 +478,7 @@ class BilibiliDownloader:
                 for temp_file in self.download_dir.glob(pattern):
                     temp_file.unlink(missing_ok=True)
         except Exception as e:
-            logger.warning(f"清理临时文件失败: {e}")
+            logger.warning(f"Failed to clean up temp files: {e}")
 
 # 便捷函数
 async def download_bilibili_video(

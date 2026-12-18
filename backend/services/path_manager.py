@@ -41,7 +41,7 @@ class PathManager:
         """确保所有必要的目录存在"""
         for dir_name, dir_path in self.directory_structure.items():
             dir_path.mkdir(parents=True, exist_ok=True)
-            logger.debug(f"确保目录存在: {dir_name} -> {dir_path}")
+            logger.debug(f"Ensured directory exists: {dir_name} -> {dir_path}")
     
     def get_project_paths(self) -> Dict[str, Path]:
         """获取项目相关路径"""
@@ -115,7 +115,7 @@ class PathManager:
             
             return raw_dir / "transcript.srt"
         except Exception as e:
-            logger.warning(f"获取SRT路径失败: {e}")
+            logger.warning(f"Failed to get SRT path: {e}")
             return self.directory_structure["raw_dir"] / "transcript.srt"
     
     def get_video_path(self) -> Path:
@@ -141,14 +141,14 @@ class PathManager:
             
             return None
         except Exception as e:
-            logger.warning(f"获取视频路径失败: {e}")
+            logger.warning(f"Failed to get video path: {e}")
             return None
             
             if project_config and "srt_file" in project_config:
                 srt_filename = project_config["srt_file"]
                 return self.directory_structure["raw_dir"] / srt_filename
         except Exception as e:
-            logger.warning(f"无法从项目配置获取SRT文件名: {e}")
+            logger.warning(f"Failed to get SRT filename from project config: {e}")
         
         # 回退到默认文件名
         return self.directory_structure["raw_dir"] / "transcript.srt"
@@ -169,7 +169,7 @@ class PathManager:
         # 确保日志目录存在
         step_paths["log_path"].parent.mkdir(parents=True, exist_ok=True)
         
-        logger.debug(f"为步骤 {step_name} 创建目录结构")
+        logger.debug(f"Creating directory structure for step {step_name}")
     
     def cleanup_step_files(self, step_name: str, keep_output: bool = True):
         """
@@ -185,17 +185,17 @@ class PathManager:
         if step_paths["intermediate_dir"].exists():
             import shutil
             shutil.rmtree(step_paths["intermediate_dir"])
-            logger.info(f"已清理步骤 {step_name} 的中间文件")
+            logger.info(f"Cleaned intermediate files for step {step_name}")
         
         # 清理输入文件（可选）
         if step_paths["input_path"].exists():
             step_paths["input_path"].unlink()
-            logger.debug(f"已清理步骤 {step_name} 的输入文件")
+            logger.debug(f"Cleaned input files for step {step_name}")
         
         # 清理输出文件（可选）
         if not keep_output and step_paths["output_path"].exists():
             step_paths["output_path"].unlink()
-            logger.info(f"已清理步骤 {step_name} 的输出文件")
+            logger.info(f"Cleaned output files for step {step_name}")
     
     def get_directory_size(self, dir_path: Path) -> int:
         """获取目录大小（字节）"""
@@ -205,7 +205,7 @@ class PathManager:
                 if file_path.is_file():
                     total_size += file_path.stat().st_size
         except Exception as e:
-            logger.warning(f"计算目录大小时出错: {dir_path}, 错误: {e}")
+            logger.warning(f"Error calculating directory size: {dir_path}, error: {e}")
         
         return total_size
     

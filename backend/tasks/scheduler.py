@@ -45,7 +45,7 @@ def setup_periodic_tasks(sender, **kwargs):
         name='daily_health_check'
     )
     
-    logger.info("定期任务配置完成")
+    logger.info("Periodic task schedule configured")
 
 
 def get_scheduled_tasks() -> dict:
@@ -78,10 +78,10 @@ def enable_scheduled_tasks():
     """启用定期任务"""
     try:
         # 这里可以添加启用定期任务的逻辑
-        logger.info("定期任务已启用")
+        logger.info("Periodic tasks enabled")
         return True
     except Exception as e:
-        logger.error(f"启用定期任务失败: {e}")
+        logger.error(f"Failed to enable periodic tasks: {e}")
         return False
 
 
@@ -89,8 +89,8 @@ def disable_scheduled_tasks():
     """禁用定期任务"""
     try:
         # 这里可以添加禁用定期任务的逻辑
-        logger.info("定期任务已禁用")
+        logger.info("Periodic tasks disabled")
         return True
     except Exception as e:
-        logger.error(f"禁用定期任务失败: {e}")
+        logger.error(f"Failed to disable periodic tasks: {e}")
         return False

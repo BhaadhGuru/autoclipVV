@@ -96,7 +96,7 @@ async def stop_pipeline(project_id: str, db: Session = Depends(get_db)):
                     error="任务被手动停止"
                 )
             except Exception as e:
-                logger.warning(f"通知任务停止失败: {e}")
+                logger.warning(f"Failed to notify task stop: {e}")
             
             stopped_count += 1
         

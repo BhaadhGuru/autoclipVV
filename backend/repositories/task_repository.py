@@ -332,7 +332,7 @@ class TaskRepository(BaseRepository[Task]):
             ).delete(synchronize_session=False)
             
             total_deleted += completed_tasks
-            logger.info(f"清理了 {completed_tasks} 个过期的已完成/失败任务")
+            logger.info(f"Cleaned up {completed_tasks} expired completed/failed tasks")
             
             # 2. 修复长时间运行的异常任务
             long_running_tasks = self.db.query(self.model).filter(
@@ -346,11 +346,11 @@ class TaskRepository(BaseRepository[Task]):
                 task.error_message = "任务超时，已自动标记为失败"
                 task.updated_at = datetime.utcnow()
                 fixed_count += 1
-                logger.info(f"修复长时间运行任务: {task.id}")
+                logger.info(f"Recovering long-running task: {task.id}")
             
             if fixed_count > 0:
                 self.db.commit()
-                logger.info(f"修复了 {fixed_count} 个长时间运行的任务")
+                logger.info(f"Recovered {fixed_count} long-running tasks")
             
             # 3. 清理孤立的任务（没有对应项目的任务）
             from ..models.project import Project
@@ -363,15 +363,15 @@ class TaskRepository(BaseRepository[Task]):
             for task in orphaned_tasks:
                 self.db.delete(task)
                 orphaned_count += 1
-                logger.info(f"清理孤立任务: {task.id}")
+                logger.info(f"Cleaning up orphaned task: {task.id}")
             
             if orphaned_count > 0:
                 self.db.commit()
-                logger.info(f"清理了 {orphaned_count} 个孤立任务")
+                logger.info(f"Cleaned up {orphaned_count} orphaned tasks")
             
             return total_deleted + fixed_count + orphaned_count
             
         except Exception as e:
             self.db.rollback()
-            logger.error(f"清理任务失败: {e}")
+            logger.error(f"Failed to clean up tasks: {e}")
             raise

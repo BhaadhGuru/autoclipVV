@@ -90,7 +90,7 @@ async def retry_download_only(
             raise HTTPException(status_code=400, detail="无法确定下载源")
     
     except Exception as e:
-        logger.error(f"重试下载失败: {e}")
+        logger.error(f"Retry download failed: {e}")
         raise HTTPException(status_code=500, detail=f"重试下载失败: {str(e)}")
 
 async def retry_bilibili_download(
@@ -132,7 +132,7 @@ async def retry_bilibili_download(
         }
     
     except Exception as e:
-        logger.error(f"重试B站下载失败: {e}")
+        logger.error(f"Retry Bilibili download failed: {e}")
         raise HTTPException(status_code=500, detail=f"重试B站下载失败: {str(e)}")
 
 async def retry_youtube_download(
@@ -174,7 +174,7 @@ async def retry_youtube_download(
         }
     
     except Exception as e:
-        logger.error(f"重试YouTube下载失败: {e}")
+        logger.error(f"Retry YouTube download failed: {e}")
         raise HTTPException(status_code=500, detail=f"重试YouTube下载失败: {str(e)}")
 
 async def retry_processing_only(
@@ -212,7 +212,7 @@ async def retry_processing_only(
         }
     
     except Exception as e:
-        logger.error(f"重试处理失败: {e}")
+        logger.error(f"Retry processing failed: {e}")
         raise HTTPException(status_code=500, detail=f"重试处理失败: {str(e)}")
 
 @router.post("/projects/{project_id}/smart-retry", response_model=RetryResponse)
@@ -234,7 +234,7 @@ async def smart_retry_project(
         else:
             strategy = request.strategy
         
-        logger.info(f"项目 {project_id} 使用重试策略: {strategy}")
+        logger.info(f"Project {project_id} using retry strategy: {strategy}")
         
         # 执行重试
         if strategy == RetryStrategy.FULL_RETRY:
@@ -278,7 +278,7 @@ async def smart_retry_project(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"智能重试失败: {e}")
+        logger.error(f"Smart retry failed: {e}")
         raise HTTPException(status_code=500, detail=f"智能重试失败: {str(e)}")
 
 @router.get("/projects/{project_id}/retry-strategy")
@@ -304,7 +304,7 @@ async def get_retry_strategy(
         }
     
     except Exception as e:
-        logger.error(f"获取重试策略失败: {e}")
+        logger.error(f"Failed to get retry strategy: {e}")
         raise HTTPException(status_code=500, detail=f"获取重试策略失败: {str(e)}")
 
 def _get_strategy_reason(project: Project, strategy: RetryStrategy) -> str:

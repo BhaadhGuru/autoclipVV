@@ -1225,13 +1225,19 @@ def duplicate(project_id: str, draft_id: str, body: DuplicateDraft, db: Session 
     db.commit()
     return result
 
+_REWRITE_PROMPT_ZH = '你是剪辑文案编辑。按用户要求优化 title 和 hook，保持事实；依据仅限原文与镜头证据。不能声称已修改镜头、声音或视频，也不能承诺投放效果。返回 {"title":"...","hook":"..."}。'
+_REWRITE_PROMPT_EN = 'You are a short-video copy editor. Optimize title and hook per the user instruction while staying strictly factual and grounded only in the source text and scene evidence. Never claim that shots, audio, or video were edited, and never promise distribution or conversion results. Return JSON only: {"title":"...","hook":"..."}.'
+
+
 @router.post('/{project_id}/rewrite')
 def rewrite(project_id: str, body: RewriteRequest, db: Session = Depends(get_db)):
     project_or_404(project_id, db)
     if not any(d['id'] == body.draft.id for d in store.read(project_id)['drafts']):
         raise HTTPException(404, '草稿不存在')
     try:
-        result = intelligence.text_json('你是剪辑文案编辑。按用户要求优化 title 和 hook，保持事实；依据仅限原文与镜头证据。不能声称已修改镜头、声音或视频，也不能承诺投放效果。返回 {"title":"...","hook":"..."}。', {'instruction': body.instruction, 'language': body.draft.language, 'title': body.draft.title, 'hook': body.draft.hook, 'scenes': [s.model_dump() for s in body.draft.scenes]})
+        from backend.core.output_language import is_zh, resolve_output_language
+        prompt = _REWRITE_PROMPT_ZH if is_zh(resolve_output_language(body.draft.language, fallback='zh')) else _REWRITE_PROMPT_EN
+        result = intelligence.text_json(prompt, {'instruction': body.instruction, 'language': body.draft.language, 'title': body.draft.title, 'hook': body.draft.hook, 'scenes': [s.model_dump() for s in body.draft.scenes]})
         # (11:09): the model's own reply failed our checks -> MODEL / invalid_response, no raw text.
         # only the reply's own shape is judged (not a dict, a missing key, a field the schema
         # rejects); a TypeError from our own code is not caught here and stays local/unexpected.

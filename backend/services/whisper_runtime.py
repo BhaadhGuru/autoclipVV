@@ -118,7 +118,7 @@ def _write_install_error(message: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((message or "安装失败")[:500], encoding="utf-8")
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"记录 Whisper 安装失败原因失败: {e}")
+        logger.warning(f"Failed to record Whisper install failure reason: {e}")
 
 
 def _clear_install_error() -> None:
@@ -232,7 +232,7 @@ def is_installed() -> bool:
     except Exception as exc:
         missing_package = isinstance(exc, ModuleNotFoundError) and exc.name == WHISPER_IMPORT_NAME
         if not missing_package and not _runtime_import_error:
-            logger.warning("Whisper 运行时导入失败: %s", type(exc).__name__)  # 状态轮询会反复调用：只记第一次
+            logger.warning("Failed to import Whisper runtime: %s", type(exc).__name__)  # 状态轮询会反复调用：只记第一次
         # 异常名只进日志，不进设置页文案（RC156 #11）。
         _runtime_import_error = "" if missing_package else (
             "Whisper 运行时依赖加载失败。请重新安装 Whisper 后重启 AutoClip。"
@@ -320,19 +320,19 @@ def _do_install(index_url: Optional[str]) -> None:
         if code == 0 and is_installed():
             _clear_install_error()
             _set_state(status="installed", progress=100, message="安装完成")
-            logger.info("Whisper 运行时安装完成")
+            logger.info("Whisper runtime installation completed")
             return
         if code == pip_install.CANCEL_EXIT:
             _set_state(status="not_installed", progress=0, message="安装已取消")
-            logger.info("Whisper 运行时安装已取消")
+            logger.info("Whisper runtime installation cancelled")
             return
         message = _failure_message(code, failures) if code != 0 else "安装结束，但 Whisper 运行时仍不可用"
         _set_state(error_code=pip_install.error_code(code, failures) if code != 0 else "not_usable")
         _write_install_error(message)
         _set_state(status="error", message=message)
-        logger.error("Whisper 运行时安装失败: %s", "; ".join(failures) or message)
+        logger.error("Whisper runtime install failed: %s", "; ".join(failures) or message)
     except Exception as e:  # noqa: BLE001
-        logger.error(f"安装 Whisper 运行时异常: {e}", exc_info=True)
+        logger.error(f"Whisper runtime installation error: {e}", exc_info=True)
         message = f"安装异常: {e}"
         _write_install_error(message)
         _set_state(status="error", message=message)
@@ -376,7 +376,7 @@ def uninstall() -> Dict[str, Any]:
         _set_state(status="not_installed", progress=0, message="已卸载")
         return {"success": True, "message": "已卸载 Whisper 运行时"}
     except Exception as e:  # noqa: BLE001
-        logger.error(f"卸载 Whisper 运行时失败: {e}")
+        logger.error(f"Failed to uninstall Whisper runtime: {e}")
         return {"success": False, "message": str(e)}
 
 

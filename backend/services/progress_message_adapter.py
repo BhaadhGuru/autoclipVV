@@ -78,7 +78,7 @@ class ProgressMessageAdapter:
         if "message" in msg:
             simple_msg["message"] = msg["message"]
         
-        logger.debug(f"消息适配: 富消息 -> 简消息: {simple_msg}")
+        logger.debug(f"Message adapted: rich -> simple: {simple_msg}")
         return simple_msg
     
     @staticmethod
@@ -139,7 +139,7 @@ class ProgressMessageAdapter:
         
         # 进度回退检查 - 避免UI回闪
         if current_progress < last_progress:
-            logger.debug(f"进度回退，使用上次进度: {current_progress} -> {last_progress}")
+            logger.debug(f"Progress regression detected; keeping previous progress: {current_progress} -> {last_progress}")
             return True
         
         return False

@@ -31,11 +31,11 @@ if __name__ == "__main__":
                 try:
                     port = int(sys.argv[i + 1])
                 except ValueError:
-                    logger.error(f"无效的端口号: {sys.argv[i + 1]}")
+                    logger.error(f"Invalid port number: {sys.argv[i + 1]}")
                     port = 8000
     
     # 默认只听本机；Docker / 局域网访问显式设 AUTOCLIP_HOST=0.0.0.0（Dockerfile 的 CMD 自带 --host）
     import os
     host = os.getenv("AUTOCLIP_HOST", "127.0.0.1")
-    logger.info(f"启动服务器，地址: {host}:{port}")
+    logger.info(f"Starting server at {host}:{port}")
     build_server(host, port).run()

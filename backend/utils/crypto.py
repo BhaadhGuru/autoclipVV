@@ -20,7 +20,7 @@ def get_encryption_key():
     if not key:
         # 生成新密钥
         key = Fernet.generate_key()
-        logger.warning("ENCRYPTION_KEY环境变量未设置，使用临时密钥。请设置环境变量以保持数据安全。")
+        logger.warning("ENCRYPTION_KEY env var is not set; using temporary key. Set ENCRYPTION_KEY to keep encrypted data persistent.")
     
     if isinstance(key, str):
         key = key.encode()
@@ -35,7 +35,7 @@ def encrypt_data(data: str) -> str:
         encrypted_data = f.encrypt(data.encode())
         return base64.b64encode(encrypted_data).decode()
     except Exception as e:
-        logger.error(f"加密数据失败: {str(e)}")
+        logger.error(f"Failed to encrypt data: {str(e)}")
         raise
 
 def decrypt_data(encrypted_data: str) -> str:
@@ -47,6 +47,6 @@ def decrypt_data(encrypted_data: str) -> str:
         decrypted_data = f.decrypt(decoded_data)
         return decrypted_data.decode()
     except Exception as e:
-        logger.error(f"解密数据失败: {str(e)}")
+        logger.error(f"Failed to decrypt data: {str(e)}")
         raise
 

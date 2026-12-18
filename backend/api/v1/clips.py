@@ -64,7 +64,7 @@ async def update_clip_title(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"更新切片标题失败: {e}")
+        logger.error(f"Failed to update clip title: {e}")
         raise HTTPException(status_code=500, detail=f"更新切片标题失败: {str(e)}")
 
 
@@ -127,7 +127,7 @@ async def generate_clip_title(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"生成切片标题失败: {e}")
+        logger.error(f"Failed to generate clip title: {e}")
         raise HTTPException(status_code=500, detail=f"生成切片标题失败: {str(e)}")
 
 
@@ -259,7 +259,7 @@ async def cleanup_duplicate_clips(
         
         # 获取数据库中的所有切片
         db_clips = db.query(Clip).filter(Clip.project_id == project_id).all()
-        logger.info(f"数据库中有 {len(db_clips)} 个切片")
+        logger.info(f"Database has {len(db_clips)} clips")
         
         # 读取文件系统中的原始数据
         data_dir = get_data_directory()
@@ -272,7 +272,7 @@ async def cleanup_duplicate_clips(
         with open(clips_metadata_file, 'r', encoding='utf-8') as f:
             original_clips = json.load(f)
         
-        logger.info(f"文件系统中有 {len(original_clips)} 个切片")
+        logger.info(f"Filesystem has {len(original_clips)} clips")
         
         # 创建原始切片的ID映射
         original_clip_ids = {clip['id']: clip for clip in original_clips}
@@ -288,10 +288,10 @@ async def cleanup_duplicate_clips(
             if original_id and original_id in original_clip_ids:
                 # 这个切片是有效的，保留
                 kept_count += 1
-                logger.info(f"保留切片: {db_clip.title} (ID: {original_id})")
+                logger.info(f"Kept clip: {db_clip.title} (ID: {original_id})")
             else:
                 # 这个切片是重复的或无效的，删除
-                logger.info(f"删除重复切片: {db_clip.title} (DB ID: {db_clip.id})")
+                logger.info(f"Deleted duplicate clip: {db_clip.title} (DB ID: {db_clip.id})")
                 db.delete(db_clip)
                 deleted_count += 1
         
@@ -310,7 +310,7 @@ async def cleanup_duplicate_clips(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"清理重复切片失败: {e}")
+        logger.error(f"Failed to clean duplicate clips: {e}")
         db.rollback()
         raise HTTPException(status_code=500, detail=f"清理失败: {str(e)}")
 
@@ -338,7 +338,7 @@ async def resync_project_clips(
         for clip in existing_clips:
             db.delete(clip)
         db.commit()
-        logger.info(f"删除了 {deleted_count} 个现有切片")
+        logger.info(f"Deleted {deleted_count} existing clips")
         
         # 重新同步数据
         data_dir = get_data_directory()
@@ -358,6 +358,6 @@ async def resync_project_clips(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"重新同步切片失败: {e}")
+        logger.error(f"Failed to resync clips: {e}")
         db.rollback()
         raise HTTPException(status_code=500, detail=f"重新同步失败: {str(e)}")

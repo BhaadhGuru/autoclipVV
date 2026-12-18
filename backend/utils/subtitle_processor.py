@@ -28,7 +28,7 @@ class SubtitleProcessor:
             字粒度字幕数据列表
         """
         if not srt_path.exists():
-            logger.error(f"SRT文件不存在: {srt_path}")
+            logger.error(f"SRT file not found: {srt_path}")
             return []
         
         try:
@@ -54,11 +54,11 @@ class SubtitleProcessor:
                         segment_data['timingSource'] = 'asr'
                 word_level_data.append(segment_data)
             
-            logger.info(f"成功解析SRT文件，共 {len(word_level_data)} 个字幕段")
+            logger.info(f"Parsed SRT file cleanly: {len(word_level_data)} subtitle segments")
             return word_level_data
             
         except Exception as e:
-            logger.error(f"解析SRT文件失败: {e}")
+            logger.error(f"Failed to parse SRT file: {e}")
             return []
     
     def _process_subtitle_segment(self, sub: SubRipItem) -> Dict:
@@ -279,11 +279,11 @@ class SubtitleProcessor:
                     f.write(f"{start_time} --> {end_time}\n")
                     f.write(f"{segment['text']}\n\n")
             
-            logger.info(f"编辑后的SRT文件已保存: {output_path}")
+            logger.info(f"Saved edited SRT file: {output_path}")
             return True
             
         except Exception as e:
-            logger.error(f"导出编辑后的SRT文件失败: {e}")
+            logger.error(f"Failed to export edited SRT file: {e}")
             return False
     
     def _seconds_to_srt_time(self, seconds: float) -> str:

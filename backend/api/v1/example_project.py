@@ -25,6 +25,6 @@ def create_example_project(db: Session = Depends(get_db)):
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception:
-        logger.exception('创建示例项目失败')
+        logger.exception('Failed to create example project')
         raise HTTPException(status_code=500, detail='创建示例项目失败，请稍后重试')
     return {'project_id': project.id, 'name': project.name, 'resolution': 'reused' if existing else 'created', 'example_version': (project.processing_config or {}).get('example_version', 1)}

@@ -103,7 +103,7 @@ class ProgressEventService:
         try:
             # 节流检查
             if status == "PROGRESS" and self._should_throttle(task_id, progress):
-                logger.debug(f"任务 {task_id} 进度 {progress}% 被节流")
+                logger.debug(f"Task {task_id} progress {progress}% throttled")
                 return True
             
             # 创建进度事件
@@ -150,11 +150,11 @@ class ProgressEventService:
             # 发布到频道
             await redis_client.publish(channel, json.dumps(event_dict))
             
-            logger.info(f"进度事件已发布: {task_id} - {progress}% - {phase} - seq:{event.seq}")
+            logger.info(f"Progress event published: {task_id} - {progress}% - {phase} - seq:{event.seq}")
             return True
             
         except Exception as e:
-            logger.error(f"发布进度事件失败: {e}")
+            logger.error(f"Failed to publish progress event: {e}")
             return False
     
     async def subscribe_to_task(
@@ -170,7 +170,7 @@ class ProgressEventService:
             pubsub = redis_client.pubsub()
             await pubsub.subscribe(channel)
             
-            logger.info(f"已订阅任务进度频道: {channel}")
+            logger.info(f"Subscribed to task progress channel: {channel}")
             
             # 异步处理消息
             async def message_handler():
@@ -182,9 +182,9 @@ class ProgressEventService:
                                 event = ProgressEvent.from_dict(data)
                                 callback(event)
                             except Exception as e:
-                                logger.error(f"处理进度事件失败: {e}")
+                                logger.error(f"Failed to process progress event: {e}")
                 except Exception as e:
-                    logger.error(f"订阅消息处理失败: {e}")
+                    logger.error(f"Failed to handle subscription message: {e}")
                 finally:
                     await pubsub.unsubscribe(channel)
                     await pubsub.close()
@@ -194,7 +194,7 @@ class ProgressEventService:
             return True
             
         except Exception as e:
-            logger.error(f"订阅任务进度失败: {e}")
+            logger.error(f"Failed to subscribe to task progress: {e}")
             return False
     
     async def get_task_snapshot(self, task_id: str) -> Optional[Dict[str, Any]]:
@@ -219,7 +219,7 @@ class ProgressEventService:
                 return snapshot
             return None
         except Exception as e:
-            logger.error(f"获取任务进度快照失败: {e}")
+            logger.error(f"Failed to get task progress snapshot: {e}")
             return None
 
     async def get_task_final_state(self, task_id: str) -> Optional[Dict[str, Any]]:
@@ -232,7 +232,7 @@ class ProgressEventService:
                 return json.loads(data)
             return None
         except Exception as e:
-            logger.error(f"获取任务最终状态失败: {e}")
+            logger.error(f"Failed to get task final status: {e}")
             return None
     
     async def save_task_final_state(self, task_id: str, state: Dict[str, Any]) -> bool:
@@ -243,7 +243,7 @@ class ProgressEventService:
             await redis_client.setex(key, 3600, json.dumps(state))  # 1小时过期
             return True
         except Exception as e:
-            logger.error(f"保存任务最终状态失败: {e}")
+            logger.error(f"Failed to save task final status: {e}")
             return False
     
     async def close(self):

@@ -161,7 +161,7 @@ def handle_service_error(func):
             raise
         except Exception as e:
             # 将其他异常包装为ServiceError
-            logger.error(f"未处理的异常: {e}")
+            logger.error(f"Unhandled exception: {e}")
             raise SystemError(f"系统错误: {str(e)}", cause=e)
     return wrapper
 

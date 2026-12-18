@@ -138,9 +138,9 @@ def load_config() -> ZernioConfig:
                 if data.get("base_url"):
                     file_base = str(data["base_url"]).strip()
             else:
-                logger.warning("忽略格式非对象的 %s", path)
+                logger.warning("Ignoring non-object payload in %s", path)
         except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+            logger.warning("Failed to read %s: %s", path, exc)
 
     if env_key:
         raw_base = env_base or DEFAULT_API_BASE
@@ -685,7 +685,7 @@ def publish_clip(
     try:
         _write_record(req.project_id, record)
     except OSError as exc:
-        logger.warning("Zernio 已受理发布（post_id=%s），但本地写入记录失败: %s", post_id, exc)
+        logger.warning("Zernio accepted publish (post_id=%s), but writing local record failed: %s", post_id, exc)
         record_warning = f"Zernio 已受理发布（post_id={post_id}），但本地写入记录失败：{exc}。请勿重复提交。"
 
     out = {
@@ -863,7 +863,7 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
         _remember_job(job, suppress_disk_error=True)
     except ZernioError as exc:
         from backend.core.log_redaction import redact_text
-        logger.warning("Zernio 发布未完成: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
+        logger.warning("Zernio publish incomplete: status=%s reason=%s", exc.status_code, redact_text(str(exc))[:200])
         extra_post_id = (
             exc.payload.get("accepted_post_id")
             if isinstance(exc.payload, dict)
@@ -874,7 +874,7 @@ def _run_job(job_id: str, req: ZernioPublishRequest) -> None:
             job["accepted_post_id"] = extra_post_id
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
-        logger.exception("Zernio 发布失败")
+        logger.exception("Zernio publish failed")
         job.update(status="failed", error=str(exc)[:500])
         _remember_job(job, suppress_disk_error=True)
 

@@ -173,6 +173,13 @@ CHOOSE_PROMPT = (
     '不模糊、不闭眼、表情自然有感染力。如果没有一张是嘉宾本人，best 返回 0。'
     '只返回 JSON：{{"best":编号,"guest":[是嘉宾本人的编号]}}'
 )
+CHOOSE_PROMPT_EN = (
+    'Here are {n} candidate frames from an interview video, numbered 1–{n}. {who}'
+    'Pick the best frame for a short-video cover: it must show the interviewee/guest (not the host or audience), '
+    'facing forward or in clear profile, sharp, eyes open, with a natural engaging expression. '
+    'If none show the guest, return 0 for best. '
+    'Return JSON only: {{"best":number,"guest":[numbers showing the guest]}}'
+)
 
 
 def _thumb(frame_jpeg: bytes, width: int = 384) -> str:
@@ -272,12 +279,21 @@ def _choose_with_vision(candidates, guest: str, host: str) -> tuple[int, bool] |
         return None
     local_ep = is_local_url(base_url)
     selected_candidates = candidates[:_LOCAL_VISION_CANDIDATES] if local_ep else candidates
-    who = (f'受访嘉宾是 {guest}。' if guest else '') + (f'主持人是 {host}。' if host else '')
-    content = [{'type': 'text', 'text': CHOOSE_PROMPT.format(n=len(selected_candidates), who=who)}]
+    from backend.core.output_language import is_zh, resolve_output_language
+    use_zh = is_zh(resolve_output_language(fallback='zh'))
+    if use_zh:
+        who = (f'受访嘉宾是 {guest}。' if guest else '') + (f'主持人是 {host}。' if host else '')
+        prompt_tpl = CHOOSE_PROMPT
+        frame_prefix = '画面'
+    else:
+        who = (f'The guest is {guest}. ' if guest else '') + (f'The host is {host}. ' if host else '')
+        prompt_tpl = CHOOSE_PROMPT_EN
+        frame_prefix = 'Frame'
+    content = [{'type': 'text', 'text': prompt_tpl.format(n=len(selected_candidates), who=who)}]
     for index, (frame, *_rest) in enumerate(selected_candidates, 1):
         thumb_url = _thumb(frame, _LOCAL_THUMB_WIDTH) if local_ep else _thumb(frame)
         content += [
-            {'type': 'text', 'text': f'画面 {index}'},
+            {'type': 'text', 'text': f'{frame_prefix} {index}'},
             {'type': 'image_url', 'image_url': {'url': thumb_url}},
         ]
     try:

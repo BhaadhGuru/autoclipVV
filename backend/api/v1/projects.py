@@ -287,8 +287,8 @@ async def get_projects(
 @router.get("/{project_id}", response_model=ProjectResponse)
 async def get_project(
     project_id: str,
-    include_clips: bool = Query(False, description="是否包含切片数据"),
-    include_collections: bool = Query(False, description="是否包含合集数据"),
+    include_clips: bool = Query(False, description="Include clips data"),
+    include_collections: bool = Query(False, description="Include collections data"),
     project_service: ProjectService = Depends(get_project_service)
 ):
     """Get a project by ID."""
@@ -1284,8 +1284,8 @@ async def generate_collection_video(
 @router.get("/{project_id}/download")
 async def download_project_file(
     project_id: str,
-    clip_id: Optional[str] = Query(None, description="下载指定切片"),
-    collection_id: Optional[str] = Query(None, description="下载指定合集"),
+    clip_id: Optional[str] = Query(None, description="Download specific clip"),
+    collection_id: Optional[str] = Query(None, description="Download specific collection"),
     db: Session = Depends(get_db),
     project_service: ProjectService = Depends(get_project_service)
 ):
@@ -1425,7 +1425,7 @@ class ClipExportRequest(BaseModel):
     preset: str = Field("douyin", description="douyin / xiaohongshu / shorts / bilibili / original / 1080p60")
     subtitles: bool = True
     title_card: bool = True
-    layout: Optional[str] = Field(None, description="覆盖预设画幅：blur / crop / fit / none")
+    layout: Optional[str] = Field(None, description="Override preset layout: blur / crop / fit / none")
 
 
 @router.get("/{project_id}/export-presets")

@@ -263,7 +263,7 @@ def stream(cmd: list[str], timeout: float, stall_timeout: float,
         if index_url and not probe_index(index_url):
             if _take_cancel(owner):
                 return CANCEL_EXIT, []
-            logger.warning("pip 源快速探测不通，跳过本次尝试: %s", index_url)
+            logger.warning("pip index fast-probe unreachable; skipping attempt: %s", index_url)
             return NETWORK_EXIT, [f"Could not fetch URL {index_url}: preflight probe failed"]
     proc = child_guard.track(subprocess.Popen(cmd, **spawn_kwargs(env)), owner)
     try:
@@ -320,7 +320,7 @@ def _pump(proc: subprocess.Popen, timeout: float, stall_timeout: float,
         if not low.startswith("warning: retrying"):
             last = time.monotonic()
         if any(marker in low for marker in SOURCE_BUILD_MARKERS):
-            logger.warning("pip 要从源码编译，已停止: %s", line[:200])
+            logger.warning("pip attempted source build; aborted: %s", line[:200])
             _stop(proc)
             return SOURCE_BUILD_EXIT, lines
         if any(marker in low for marker in NETWORK_MARKERS):
@@ -370,7 +370,7 @@ def run_plan(plan: Plan, command_for: Callable[[Optional[str]], list[str]],
     code = 1
     for i, (label, url) in enumerate(plan):
         if i:
-            logger.warning("%s 从 %s 安装失败（%s），改用 %s", what, plan[i - 1][0], failures[-1], label)
+            logger.warning("%s install from %s failed (%s); falling back to %s", what, plan[i - 1][0], failures[-1], label)
             if on_switch:
                 on_switch(plan[i - 1][0], label, failures[-1])
         code = run(command_for(url), budget(label, len(plan)), stall_budget(label, len(plan)), label)

@@ -171,7 +171,7 @@ def load_cv2() -> Any | None:
         bad_dist = _runtime_has_unsupported_cv2_dist()
         if bad_dist:
             _cv2, _cv2_error = None, f"unsupported_cv2_version:{bad_dist}"
-            logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", bad_dist)
+            logger.warning("Framing runtime detected incompatible OpenCV %s (>= 5.0); reinstalling 4.x", bad_dist)
             return None
         ensure_on_path()
         os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")  # the DNN backend prints a harmless warning per detector
@@ -187,13 +187,13 @@ def load_cv2() -> Any | None:
                 for mod_name in [n for n in sys.modules if n == "cv2" or n.startswith("cv2.")]:
                     sys.modules.pop(mod_name, None)
                 _cv2, _cv2_error = None, f"unsupported_cv2_version:{ver}"
-                logger.warning("人物识别组件检测到不兼容的 OpenCV %s (>= 5.0)，需自动重装 4.x", ver)
+                logger.warning("Framing runtime detected incompatible OpenCV %s (>= 5.0); reinstalling 4.x", ver)
                 return None
             _cv2, _cv2_error = cv2, ""
         except Exception as error:  # noqa: BLE001 - ImportError, OSError from a broken wheel, ...
             _purge_modules(before)
             _cv2, _cv2_error = None, f"{type(error).__name__}: {error}"[:300]
-            logger.warning("人物识别组件无法加载: %s", _cv2_error)
+            logger.warning("Failed to load framing runtime: %s", _cv2_error)
         return _cv2
 
 
@@ -298,7 +298,7 @@ def _do_install(index_url: str | None) -> None:
         shutil.rmtree(get_install_dir())
     except OSError as error:
         # Windows: a running process still holds cv2*.pyd. Not a code fault; say so and stop.
-        logger.warning("人物识别组件旧文件清理失败，已跳过本次安装: %s", error)
+        logger.warning("Failed to clean up old framing runtime files; skipped install: %s", error)
         _fail(f"无法清理旧的人物识别组件，请重启后重试: {error}")
         return
     reset_cv2_cache()
@@ -317,11 +317,11 @@ def _do_install(index_url: str | None) -> None:
         if code == 0 and is_installed():
             _clear_failure()
             _set_state(status="installed", progress=100, message="安装完成")
-            logger.info("人物识别组件安装完成")
+            logger.info("Framing runtime installation completed")
             return
         if code == pip_install.CANCEL_EXIT:  # user/shutdown cancel: no cooldown
             _set_state(status="not_installed", progress=0, message="安装已取消")
-            logger.info("人物识别组件安装已取消")
+            logger.info("Framing runtime installation cancelled")
             return
         message = pip_install.failure_message(code, failures, "人物识别组件") if code else "安装结束，但人物识别组件仍不可用"
         _set_state(error_code=pip_install.error_code(code, failures) if code else "not_usable")
@@ -330,7 +330,7 @@ def _do_install(index_url: str | None) -> None:
                        "; ".join(failures) or message, AUTO_RETRY_COOLDOWN_SECONDS // 60)
         _fail(message)
     except (OSError, subprocess.SubprocessError) as error:
-        logger.warning("人物识别组件安装没有完成: %s: %s", type(error).__name__, error)
+        logger.warning("Framing runtime installation incomplete: %s: %s", type(error).__name__, error)
         _fail(f"安装异常: {error}")
 
 

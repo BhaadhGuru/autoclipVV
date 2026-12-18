@@ -550,7 +550,7 @@ def post_chat_completion(
     from backend.core.llm_degrade import consume_chunk_call
     if not consume_chunk_call():
         raise rejected
-    logger.info("上游不接受 stream，改回整包响应再试一次")
+    logger.info("Upstream rejected streaming; retrying with non-streaming response")
     fallback = dict(body)
     fallback["stream"] = False
     again = send(url, headers=headers, json=fallback, timeout=refresh_timeout(), stream=False)
@@ -607,7 +607,7 @@ def create_openai_chat(client: Any, payload: dict[str, Any], timeout: Any, refre
         from backend.core.llm_degrade import consume_chunk_call
         if not consume_chunk_call():
             raise
-        logger.info("上游不接受 stream，改回整包响应再试一次")
+        logger.info("Upstream rejected streaming; retrying with non-streaming response")
         fallback = dict(payload)
         fallback["stream"] = False
         return once(fallback, refresh_timeout())
@@ -853,7 +853,7 @@ def _note(state: dict[str, Any], *, chars: int, thinking: bool) -> None:
         if project_id:
             note_activity(project_id, message)
     except Exception:  # noqa: BLE001 - a progress write must not fail the completion
-        logger.debug("流式进度未写入", exc_info=True)
+        logger.debug("Streaming progress write skipped", exc_info=True)
 
 
 def _lines(response: Any):

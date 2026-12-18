@@ -30,7 +30,7 @@ def send_processing_notification(self, project_id: str, task_id: str, message: s
     Returns:
         通知结果
     """
-    logger.info(f"发送处理通知: {project_id}, {task_id}, {notification_type}")
+    logger.info(f"Sending processing notification: {project_id}, {task_id}, {notification_type}")
     
     try:
         # 创建数据库会话
@@ -49,7 +49,7 @@ def send_processing_notification(self, project_id: str, task_id: str, message: s
                 'timestamp': datetime.utcnow().isoformat()
             }
             
-            logger.info(f"通知已发送: {notification_data}")
+            logger.info(f"Notification sent: {notification_data}")
             
             return {
                 'success': True,
@@ -63,7 +63,7 @@ def send_processing_notification(self, project_id: str, task_id: str, message: s
             db.close()
             
     except Exception as e:
-        logger.error(f"通知发送失败: {project_id}, {task_id}, 错误: {e}")
+        logger.error(f"Failed to send notification: {project_id}, {task_id}, error: {e}")
         raise
 
 
@@ -81,7 +81,7 @@ def send_error_notification(self, project_id: str, task_id: str, error_message: 
     Returns:
         通知结果
     """
-    logger.error(f"发送错误通知: {project_id}, {task_id}, {error_message}")
+    logger.error(f"Sending error notification: {project_id}, {task_id}, {error_message}")
     
     try:
         # 创建数据库会话
@@ -106,7 +106,7 @@ def send_error_notification(self, project_id: str, task_id: str, error_message: 
                 'timestamp': datetime.utcnow().isoformat()
             }
             
-            logger.error(f"错误通知已发送: {notification_data}")
+            logger.error(f"Error notification sent: {notification_data}")
             
             return {
                 'success': True,
@@ -120,7 +120,7 @@ def send_error_notification(self, project_id: str, task_id: str, error_message: 
             db.close()
             
     except Exception as e:
-        logger.error(f"错误通知发送失败: {project_id}, {task_id}, 错误: {e}")
+        logger.error(f"Failed to send error notification: {project_id}, {task_id}, error: {e}")
         raise
 
 
@@ -137,7 +137,7 @@ def send_completion_notification(self, project_id: str, task_id: str, result: Di
     Returns:
         通知结果
     """
-    logger.info(f"发送完成通知: {project_id}, {task_id}")
+    logger.info(f"Sending completion notification: {project_id}, {task_id}")
     
     try:
         # 创建数据库会话
@@ -162,7 +162,7 @@ def send_completion_notification(self, project_id: str, task_id: str, result: Di
                 'timestamp': datetime.utcnow().isoformat()
             }
             
-            logger.info(f"完成通知已发送: {notification_data}")
+            logger.info(f"Completion notification sent: {notification_data}")
             
             return {
                 'success': True,
@@ -176,5 +176,5 @@ def send_completion_notification(self, project_id: str, task_id: str, result: Di
             db.close()
             
     except Exception as e:
-        logger.error(f"完成通知发送失败: {project_id}, {task_id}, 错误: {e}")
+        logger.error(f"Failed to send completion notification: {project_id}, {task_id}, error: {e}")
         raise

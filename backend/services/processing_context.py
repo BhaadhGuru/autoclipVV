@@ -42,39 +42,39 @@ class ProcessingContext:
         if not self.task_id:
             raise ValueError("task_id不能为空")
         
-        logger.debug(f"ProcessingContext验证通过: project_id={self.project_id}, task_id={self.task_id}")
+        logger.debug(f"ProcessingContext validated: project_id={self.project_id}, task_id={self.task_id}")
     
     def set_srt_path(self, srt_path: Path):
         """设置SRT文件路径"""
         if not srt_path.exists():
             raise FileNotFoundError(f"SRT文件不存在: {srt_path}")
         self.srt_path = srt_path
-        logger.debug(f"设置SRT路径: {srt_path}")
+        logger.debug(f"Set SRT path: {srt_path}")
     
     def set_debug_mode(self, debug_mode: bool):
         """设置调试模式"""
         self.debug_mode = debug_mode
-        logger.debug(f"设置调试模式: {debug_mode}")
+        logger.debug(f"Set debug mode: {debug_mode}")
     
     def set_config(self, config: Dict[str, Any]):
         """设置配置信息"""
         self.config.update(config)
-        logger.debug(f"更新配置: {list(config.keys())}")
+        logger.debug(f"Updated config keys: {list(config.keys())}")
     
     def mark_initialized(self):
         """标记为已初始化"""
         self.is_initialized = True
-        logger.debug("ProcessingContext已初始化")
+        logger.debug("ProcessingContext initialized")
     
     def mark_completed(self):
         """标记为已完成"""
         self.is_completed = True
-        logger.debug("ProcessingContext已完成")
+        logger.debug("ProcessingContext completed")
     
     def set_error(self, error_message: str):
         """设置错误信息"""
         self.error_message = error_message
-        logger.error(f"ProcessingContext错误: {error_message}")
+        logger.error(f"ProcessingContext error: {error_message}")
     
     def is_valid_for_execution(self) -> bool:
         """检查是否适合执行"""

@@ -125,8 +125,8 @@ async def get_clip_subtitles(
         
     except Exception as e:
         import traceback
-        logger.error(f"获取字幕数据失败: {e}")
-        logger.error(f"错误详情: {traceback.format_exc()}")
+        logger.error(f"Failed to get subtitle data: {e}")
+        logger.error(f"Error details: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"获取字幕数据失败: {str(e)}")
 
 @router.post("/{project_id}/clips/{clip_id}/edit")
@@ -236,7 +236,7 @@ async def edit_clip_by_subtitles(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"编辑视频片段失败: {e}")
+        logger.error(f"Failed to edit video clip: {e}")
         raise HTTPException(status_code=500, detail=f"编辑视频片段失败: {str(e)}")
 
 @router.get("/{project_id}/clips/{clip_id}/edited-video")
@@ -269,7 +269,7 @@ async def get_edited_video(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取编辑后的视频失败: {e}")
+        logger.error(f"Failed to get edited video: {e}")
         raise HTTPException(status_code=500, detail=f"获取编辑后的视频失败: {str(e)}")
 
 @router.post("/{project_id}/clips/{clip_id}/preview")
@@ -350,7 +350,7 @@ async def create_edit_preview(
         }
         
     except Exception as e:
-        logger.error(f"创建编辑预览失败: {e}")
+        logger.error(f"Failed to create edit preview: {e}")
         raise HTTPException(status_code=500, detail=f"创建编辑预览失败: {str(e)}")
 
 @router.get("/{project_id}/clips/{clip_id}/preview/{segment_id}")
@@ -384,5 +384,5 @@ async def get_preview_segment(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取预览文件失败: {e}")
+        logger.error(f"Failed to get preview file: {e}")
         raise HTTPException(status_code=500, detail=f"获取预览文件失败: {str(e)}")

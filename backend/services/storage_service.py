@@ -40,7 +40,7 @@ class StorageService:
         metadata_file = self.project_dir / "processing" / f"{step}.json"
         self._atomic_write_json(metadata_file, metadata)
         
-        logger.info(f"保存元数据: {metadata_file}")
+        logger.info(f"Saved metadata: {metadata_file}")
         return str(metadata_file)
     
     def get_metadata(self, step: str) -> Optional[Dict[str, Any]]:
@@ -68,7 +68,7 @@ class StorageService:
         
         # 复制文件
         shutil.copy2(file_path, target_path)
-        logger.info(f"保存文件: {target_path}")
+        logger.info(f"Saved file: {target_path}")
         return str(target_path)
     
     def save_processing_result(self, step: str, result: Dict[str, Any]) -> str:
@@ -89,7 +89,7 @@ class StorageService:
         
         # 创建占位文件（使用原子写避免空壳/半写入）
         self._atomic_touch_file(target_path)
-        logger.info(f"保存切片文件: {target_path}")
+        logger.info(f"Saved clip file: {target_path}")
         return str(target_path)
     
     def save_collection_file(self, collection_data: Dict[str, Any], collection_id: str) -> str:
@@ -102,7 +102,7 @@ class StorageService:
         
         # 创建占位文件（使用原子写避免空壳/半写入）
         self._atomic_touch_file(target_path)
-        logger.info(f"保存合集文件: {target_path}")
+        logger.info(f"Saved collection file: {target_path}")
         return str(target_path)
 
     def _atomic_write_json(self, target_path: Path, payload: Dict[str, Any]) -> None:
@@ -139,7 +139,7 @@ class StorageService:
                     return json.load(f)
             return None
         except Exception as e:
-            logger.error(f"读取文件内容失败: {e}")
+            logger.error(f"Failed to read file content: {e}")
             return None
     
     def get_file_path(self, file_type: str, file_name: str) -> Optional[Path]:
@@ -160,7 +160,7 @@ class StorageService:
             for temp_file in temp_dir.iterdir():
                 if temp_file.is_file():
                     temp_file.unlink()
-                    logger.info(f"清理临时文件: {temp_file}")
+                    logger.info(f"Cleaned up temp file: {temp_file}")
     
     def cleanup_old_files(self, project_id: str, keep_days: int = 30):
         """清理旧文件"""
@@ -180,12 +180,12 @@ class StorageService:
                         file_time = datetime.fromtimestamp(file_path.stat().st_mtime)
                         if file_time < cutoff_date:
                             file_path.unlink()
-                            logger.info(f"清理旧文件: {file_path}")
+                            logger.info(f"Cleaned up old file: {file_path}")
             
-            logger.info(f"项目 {project_id} 旧文件清理完成")
+            logger.info(f"Cleaned up old files for project {project_id}")
             
         except Exception as e:
-            logger.error(f"清理旧文件失败: {e}")
+            logger.error(f"Failed to clean up old files: {e}")
     
     def get_project_storage_info(self) -> Dict[str, Any]:
         """获取项目存储信息"""
@@ -206,5 +206,5 @@ class StorageService:
             }
             
         except Exception as e:
-            logger.error(f"获取存储信息失败: {e}")
+            logger.error(f"Failed to get storage info: {e}")
             return {}

@@ -78,7 +78,7 @@ class LLMClient:
         except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
             raise
         except Exception as e:
-            logger.error("LLM调用失败: %s", sanitize_exception_text(e))
+            logger.error("LLM call failed: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
     
     def call_with_retry(self, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs) -> str:
@@ -98,7 +98,7 @@ class LLMClient:
         except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted, ModelResponseInvalid):
             raise
         except Exception as e:
-            logger.error("LLM重试调用失败: %s", sanitize_exception_text(e))
+            logger.error("LLM retry call failed: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
     
     def _preprocess_llm_response(self, response: str) -> str:
@@ -146,12 +146,12 @@ class LLMClient:
         """
         try:
             if not isinstance(parsed_data, list):
-                logger.error(f"响应不是数组格式，实际类型: {type(parsed_data)}")
+                logger.error(f"Response is not a list; got type: {type(parsed_data)}")
                 return False
             
             for i, item in enumerate(parsed_data):
                 if not isinstance(item, dict):
-                    logger.error(f"第{i}个元素不是对象格式，实际类型: {type(item)}")
+                    logger.error(f"Item {i} is not an object; got type: {type(item)}")
                     return False
                     
                 # 检查基本字段（可根据具体需求调整）
@@ -159,10 +159,10 @@ class LLMClient:
                     required_fields = ['outline', 'start_time', 'end_time']
                     for field in required_fields:
                         if field not in item:
-                            logger.error(f"第{i}个元素缺少必需字段: {field}")
+                            logger.error(f"Item {i} missing required field: {field}")
                             return False
         except Exception as e:
-            logger.error("验证JSON结构时出错: %s", sanitize_exception_text(e))
+            logger.error("Error validating JSON structure: %s", sanitize_exception_text(e))
             return False
         
         return True
@@ -229,8 +229,8 @@ class LLMClient:
             
             # 记录修复过程
             if json_str != original_str:
-                logger.debug("JSON修复前 length=%s", len(original_str))
-                logger.debug("JSON修复后 length=%s", len(json_str))
+                logger.debug("Before JSON repair length=%s", len(original_str))
+                logger.debug("After JSON repair length=%s", len(json_str))
             
             return json_str
 
@@ -249,7 +249,7 @@ class LLMClient:
             try:
                 return json.loads(json_str)
             except json.JSONDecodeError as e:
-                logger.warning("从Markdown提取的内容解析失败 (%s length=%s)，将尝试修复后解析。", sanitize_exception_text(e), len(json_str))
+                logger.warning("Failed to parse Markdown-extracted JSON (%s length=%s); attempting repair.", sanitize_exception_text(e), len(json_str))
                 try:
                     fixed_json = fix_common_json_errors(json_str)
                     return json.loads(fixed_json)
@@ -280,14 +280,14 @@ class LLMClient:
 
         # 4. 预处理响应，移除非JSON内容后再尝试
         preprocessed = self._preprocess_llm_response(response)
-        logger.debug("预处理后的响应 length=%s", len(preprocessed))
+        logger.debug("Preprocessed response length=%s", len(preprocessed))
         try:
             sanitized_response = sanitize_string(preprocessed)
             if sanitized_response:
                 return json.loads(sanitized_response)
         except json.JSONDecodeError:
             # 5. 最后一次尝试：用通用正则寻找并修复常见 JSON 错误
-            logger.warning("直接解析响应失败，尝试使用通用正则寻找JSON...")
+            logger.warning("Direct JSON parse failed; scanning response via regex fallback...")
             matched_candidate = False
             for candidate in (preprocessed, response):
                 json_match = re.search(r'\[[\s\S]*\]|\{[\s\S]*\}', candidate, re.DOTALL)
@@ -302,7 +302,7 @@ class LLMClient:
                         fixed_json = fix_common_json_errors(json_str)
                         return json.loads(fixed_json)
                     except json.JSONDecodeError as final_e:
-                        logger.error("最终尝试解析失败: %s length=%s", sanitize_exception_text(final_e), len(response))
+                        logger.error("Final JSON parse attempt failed: %s length=%s", sanitize_exception_text(final_e), len(response))
             if matched_candidate:
                 # the model answered (200) with content that is not JSON: a model failure.
                 raise ModelResponseInvalid(f"无法从响应中解析出有效的JSON length={len(response)}") from None

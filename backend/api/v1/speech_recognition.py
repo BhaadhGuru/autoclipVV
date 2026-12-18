@@ -208,7 +208,7 @@ async def get_speech_config(config: DesktopConfig = Depends(get_desktop_config))
             "output_format": speech_config.output_format
         }
     except Exception as e:
-        logger.error(f"获取语音识别配置失败: {e}")
+        logger.error(f"Failed to get speech recognition config: {e}")
         raise HTTPException(status_code=500, detail="获取语音识别配置失败")
 
 class SpeechConfigUpdateRequest(BaseModel):
@@ -293,7 +293,7 @@ async def update_speech_config(
         
         # 保存配置
         if save_desktop_config(config):
-            logger.info(f"语音识别配置已更新: {request.method}")
+            logger.info(f"Speech recognition config updated: {request.method}")
             return {"message": "语音识别配置已更新", "success": True}
         else:
             raise HTTPException(status_code=500, detail="保存配置失败")
@@ -301,7 +301,7 @@ async def update_speech_config(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"更新语音识别配置失败: {e}")
+        logger.error(f"Failed to update speech recognition config: {e}")
         raise HTTPException(status_code=500, detail="更新语音识别配置失败")
 
 @router.get("/speech-methods-status", response_model=List[SpeechMethodStatus])
@@ -335,7 +335,7 @@ async def get_speech_methods_status():
         return status_list
         
     except Exception as e:
-        logger.error(f"获取语音识别方法状态失败: {e}")
+        logger.error(f"Failed to get speech recognition method status: {e}")
         raise HTTPException(status_code=500, detail="获取语音识别方法状态失败")
 
 class WhisperModelSourceRequest(BaseModel):
@@ -385,7 +385,7 @@ async def get_whisper_models():
         return models
         
     except Exception as e:
-        logger.error(f"获取Whisper模型信息失败: {e}")
+        logger.error(f"Failed to get Whisper model info: {e}")
         raise HTTPException(status_code=500, detail="获取Whisper模型信息失败")
 
 @router.post("/test-speech-service", response_model=TestSpeechServiceResponse)
@@ -415,7 +415,7 @@ async def test_speech_service(request: TestSpeechServiceRequest):
             )
             
     except Exception as e:
-        logger.error(f"测试语音识别服务失败: {e}")
+        logger.error(f"Failed to test speech recognition service: {e}")
         return TestSpeechServiceResponse(
             success=False,
             message=f"测试失败: {str(e)}"
@@ -438,7 +438,7 @@ def qa_simulated_download_failure(model: str) -> JSONResponse:
     """The one place the QA switch acts (#405, #406): the local log says it is a QA simulation; the 500 is a plain
     response, not an HTTPException, so FastApiIntegration reports nothing to Sentry; and no success-rate telemetry
     is emitted. Only the model download request goes through here."""
-    logger.warning("QA 模拟 (QA simulated failure): %s=1, model download request for %s answered 500; "
+    logger.warning("QA simulated failure: %s=1, model download request for %s answered 500; "
                    "not reported to Sentry, no success-rate telemetry", QA_FAIL_MODEL_DOWNLOAD_ENV, model)
     return JSONResponse(status_code=500, content={"detail": QA_MOCK_DOWNLOAD_DETAIL})
 
@@ -458,11 +458,11 @@ async def download_whisper_model(request: DownloadModelRequest):
     except RuntimeError as e:
         if "请先安装 Whisper 运行时" in str(e):
             raise HTTPException(status_code=409, detail={"code": "whisper_not_installed", "message": str(e)})
-        logger.error(f"下载Whisper模型失败: {e}")
+        logger.error(f"Failed to download Whisper model: {e}")
         sentry_setup.capture_studio_exception(e, phase="model_download", http_status=500)
         raise HTTPException(status_code=500, detail=f"下载Whisper模型失败: {str(e)}")
     except Exception as e:
-        logger.error(f"下载Whisper模型失败: {e}")
+        logger.error(f"Failed to download Whisper model: {e}")
         # the one Studio capture path (consent, scope, tag whitelist); production Sentry has no
         # Starlette integration, so the raised HTTPException alone is never reported. The QA simulation never comes here.
         sentry_setup.capture_studio_exception(e, phase="model_download", http_status=500)
@@ -496,7 +496,7 @@ async def delete_whisper_model(model_name: str):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"删除Whisper模型失败: {e}")
+        logger.error(f"Failed to delete Whisper model: {e}")
         raise HTTPException(status_code=500, detail=f"删除Whisper模型失败: {str(e)}")
 
 
@@ -523,7 +523,7 @@ async def get_model_status(model_name: str):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取模型状态失败: {e}")
+        logger.error(f"Failed to get model status: {e}")
         raise HTTPException(status_code=500, detail=f"获取模型状态失败: {str(e)}")
 
 
@@ -540,7 +540,7 @@ async def cancel_model_download(model_name: str):
             return {"message": f"模型 {model_name} 没有正在下载", "success": False}
         
     except Exception as e:
-        logger.error(f"取消模型下载失败: {e}")
+        logger.error(f"Failed to cancel model download: {e}")
         raise HTTPException(status_code=500, detail=f"取消模型下载失败: {str(e)}")
 
 
@@ -608,7 +608,7 @@ async def validate_speech_config(
         }
         
     except Exception as e:
-        logger.error(f"验证语音转写配置失败: {e}")
+        logger.error(f"Failed to validate transcription config: {e}")
         raise HTTPException(status_code=500, detail=f"验证配置失败: {str(e)}")
 
 
@@ -684,5 +684,5 @@ async def get_speech_recommendations():
         return recommendations
         
     except Exception as e:
-        logger.error(f"获取配置建议失败: {e}")
+        logger.error(f"Failed to get configuration recommendations: {e}")
         raise HTTPException(status_code=500, detail=f"获取建议失败: {str(e)}")

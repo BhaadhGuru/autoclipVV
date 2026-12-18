@@ -1746,6 +1746,12 @@ BURNED_LANGUAGE_PROMPT = (
     '台标、角标、logo、产品名、幻灯片或屏幕上的文字都不算字幕。'
     '只返回 JSON：{"language":"zh|en|ja|ko|other|none"}（none 表示没有对白字幕）。'
 )
+BURNED_LANGUAGE_PROMPT_EN = (
+    'These images show the bottom region of frames from the same video. Determine whether burned-in spoken '
+    'dialogue subtitles (subtitle lines that change as people speak) are visible, and identify their language. '
+    'Channel bugs, corner badges, logos, product names, slides, or other on-screen text do not count as subtitles. '
+    'Return JSON only: {"language":"zh|en|ja|ko|other|none"} (use "none" if no dialogue subtitles are present).'
+)
 
 
 def _burned_caption_language(video, found, title=''):
@@ -1777,9 +1783,11 @@ def _burned_caption_language(video, found, title=''):
                 subprocess.run([get_ffmpeg_path(), '-v', 'error', '-ss', f'{at:.2f}', '-i', str(video), '-frames:v', '1',
                                 '-vf', 'crop=iw:ih*0.35:0:ih*0.65,scale=960:-2', '-y', str(path)], check=True, capture_output=True, timeout=30)
                 frames.append({'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + base64.b64encode(path.read_bytes()).decode()}})
+            from backend.core.output_language import is_zh, resolve_output_language
             from backend.services.studio.vision_settings import effective
+            prompt = BURNED_LANGUAGE_PROMPT if is_zh(resolve_output_language(fallback='zh')) else BURNED_LANGUAGE_PROMPT_EN
             with llm_usage.stage('burned_captions'):
-                answer = intelligence.vision_call([{'type': 'text', 'text': BURNED_LANGUAGE_PROMPT}, *frames], {**effective(), 'quick_screening': True})
+                answer = intelligence.vision_call([{'type': 'text', 'text': prompt}, *frames], {**effective(), 'quick_screening': True})
         language = str((answer or {}).get('language') or '').lower()
         return language if language in ('zh', 'en', 'ja', 'ko', 'other', 'none') else guess
     except Exception as error:  # noqa: BLE001 - fall back to the title's language

@@ -24,10 +24,10 @@ def extract_video_clips(self, project_id: str, clip_data: List[Dict[str, Any]]) 
     Returns:
         提取结果
     """
-    logger.info(f"开始提取视频片段: {project_id}")
+    logger.info(f"Starting clip extraction: {project_id}")
     
     try:
-        logger.info(f"视频片段提取完成: {project_id}")
+        logger.info(f"Clip extraction completed: {project_id}")
         return {
             'success': True,
             'project_id': project_id,
@@ -35,7 +35,7 @@ def extract_video_clips(self, project_id: str, clip_data: List[Dict[str, Any]]) 
         }
         
     except Exception as e:
-        logger.error(f"视频片段提取失败: {project_id}, 错误: {e}")
+        logger.error(f"Clip extraction failed: {project_id}, error: {e}")
         raise
 
 
@@ -51,10 +51,10 @@ def generate_video_collections(self, project_id: str, collection_data: List[Dict
     Returns:
         生成结果
     """
-    logger.info(f"开始生成视频合集: {project_id}")
+    logger.info(f"Starting collection generation: {project_id}")
     
     try:
-        logger.info(f"视频合集生成完成: {project_id}")
+        logger.info(f"Collection generation completed: {project_id}")
         return {
             'success': True,
             'project_id': project_id,
@@ -62,7 +62,7 @@ def generate_video_collections(self, project_id: str, collection_data: List[Dict
         }
         
     except Exception as e:
-        logger.error(f"视频合集生成失败: {project_id}, 错误: {e}")
+        logger.error(f"Collection generation failed: {project_id}, error: {e}")
         raise
 
 
@@ -79,10 +79,10 @@ def optimize_video_quality(self, project_id: str, video_path: str, quality_setti
     Returns:
         优化结果
     """
-    logger.info(f"开始优化视频质量: {project_id}")
+    logger.info(f"Starting video quality optimization: {project_id}")
     
     try:
-        logger.info(f"视频质量优化完成: {project_id}")
+        logger.info(f"Video quality optimization completed: {project_id}")
         return {
             'success': True,
             'project_id': project_id,
@@ -90,5 +90,5 @@ def optimize_video_quality(self, project_id: str, video_path: str, quality_setti
         }
         
     except Exception as e:
-        logger.error(f"视频质量优化失败: {project_id}, 错误: {e}")
+        logger.error(f"Video quality optimization failed: {project_id}, error: {e}")
         raise

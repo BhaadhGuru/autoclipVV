@@ -34,10 +34,10 @@ class WebSocketNotificationService:
             topic = f"task_{task_id}"
             await manager.broadcast_to_topic(notification, topic)
             
-            logger.info(f"任务更新通知已发送: {task_id} - {status}")
+            logger.info(f"Task update notification sent: {task_id} - {status}")
             
         except Exception as e:
-            logger.error(f"发送任务更新通知失败: {e}")
+            logger.error(f"Failed to send task update notification: {e}")
     
     @staticmethod
     async def send_project_update(project_id: str, status: str, progress: Optional[int] = None,
@@ -58,10 +58,10 @@ class WebSocketNotificationService:
             topic = f"project_{project_id}"
             await manager.broadcast_to_topic(notification, topic)
             
-            logger.info(f"项目更新通知已发送: {project_id} - {status}")
+            logger.info(f"Project update notification sent: {project_id} - {status}")
             
         except Exception as e:
-            logger.error(f"发送项目更新通知失败: {e}")
+            logger.error(f"Failed to send project update notification: {e}")
     
     @staticmethod
     async def send_system_notification(notification_type: str, title: str, message: str,
@@ -78,10 +78,10 @@ class WebSocketNotificationService:
             # 广播给所有连接的用户
             await manager.broadcast(notification)
             
-            logger.info(f"系统通知已发送: {title} - {message}")
+            logger.info(f"System notification sent: {title} - {message}")
             
         except Exception as e:
-            logger.error(f"发送系统通知失败: {e}")
+            logger.error(f"Failed to send system notification: {e}")
     
     @staticmethod
     async def send_error_notification(error_type: str, error_message: str,
@@ -97,10 +97,10 @@ class WebSocketNotificationService:
             # 广播给所有连接的用户
             await manager.broadcast(notification)
             
-            logger.error(f"错误通知已发送: {error_type} - {error_message}")
+            logger.error(f"Error notification sent: {error_type} - {error_message}")
             
         except Exception as e:
-            logger.error(f"发送错误通知失败: {e}")
+            logger.error(f"Failed to send error notification: {e}")
     
     @staticmethod
     async def send_processing_start(project_id: str, task_id: str):
@@ -120,10 +120,10 @@ class WebSocketNotificationService:
             topic = f"project_{project_id}"
             await manager.broadcast_to_topic(notification, topic)
             
-            logger.info(f"处理开始通知已发送: {project_id} - {task_id}")
+            logger.info(f"Processing started notification sent: {project_id} - {task_id}")
             
         except Exception as e:
-            logger.error(f"发送处理开始通知失败: {e}")
+            logger.error(f"Failed to send processing started notification: {e}")
     
     @staticmethod
     async def send_processing_progress(project_id: str, task_id: str, progress: int, message: str, 
@@ -144,23 +144,23 @@ class WebSocketNotificationService:
                 'timestamp': datetime.utcnow().isoformat()
             }
             
-            logger.info(f"准备发送进度通知: {notification}")
+            logger.info(f"Sending progress notification: {notification}")
             
             # 广播给所有连接的用户
             await manager.broadcast(notification)
-            logger.info(f"已广播进度通知给所有用户: {notification}")
+            logger.info(f"Broadcast progress notification to all users: {notification}")
             
             # 同时发送给特定项目主题的订阅者
             topic = f"project_{project_id}"
             await manager.broadcast_to_topic(notification, topic)
-            logger.info(f"已发送进度通知给主题 {topic} 的订阅者: {notification}")
+            logger.info(f"Sent progress notification to topic {topic} subscribers: {notification}")
             
-            logger.info(f"处理进度通知已发送: {project_id} - {task_id} - {progress}% - {step_name}")
+            logger.info(f"Processing progress notification sent: {project_id} - {task_id} - {progress}% - {step_name}")
             
         except Exception as e:
-            logger.error(f"发送处理进度通知失败: {e}")
+            logger.error(f"Failed to send processing progress notification: {e}")
             import traceback
-            logger.error(f"错误详情: {traceback.format_exc()}")
+            logger.error(f"Error details: {traceback.format_exc()}")
     
     @staticmethod
     async def send_processing_complete(project_id: str, task_id: str, result: dict):
@@ -180,10 +180,10 @@ class WebSocketNotificationService:
             topic = f"project_{project_id}"
             await manager.broadcast_to_topic(notification, topic)
             
-            logger.info(f"处理完成通知已发送: {project_id} - {task_id}")
+            logger.info(f"Processing completed notification sent: {project_id} - {task_id}")
             
         except Exception as e:
-            logger.error(f"发送处理完成通知失败: {e}")
+            logger.error(f"Failed to send processing completed notification: {e}")
     
     @staticmethod
     async def send_processing_error(project_id: str, task_id: str, error_message: str):
@@ -203,10 +203,10 @@ class WebSocketNotificationService:
             topic = f"project_{project_id}"
             await manager.broadcast_to_topic(notification, topic)
             
-            logger.info(f"处理错误通知已发送: {project_id} - {task_id} - {error_message}")
+            logger.info(f"Processing error notification sent: {project_id} - {task_id} - {error_message}")
             
         except Exception as e:
-            logger.error(f"发送处理错误通知失败: {e}")
+            logger.error(f"Failed to send processing error notification: {e}")
     
     @staticmethod
     async def send_processing_started(project_id: str, message: str = "开始视频处理流程"):

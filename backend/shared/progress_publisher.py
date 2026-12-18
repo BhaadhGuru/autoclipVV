@@ -71,11 +71,11 @@ class ProgressPublisher:
             redis_client = await self._get_redis_client()
             await redis_client.publish(channel, json.dumps(payload, ensure_ascii=False))
             
-            logger.info(f"进度事件已发布: {project_id} - {percent}% - {message}")
+            logger.info(f"Progress event published: {project_id} - {percent}% - {message}")
             return True
             
         except Exception as e:
-            logger.error(f"发布进度事件失败: {e}")
+            logger.error(f"Failed to publish progress event: {e}")
             return False
     
     async def close(self):

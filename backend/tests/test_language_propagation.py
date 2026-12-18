@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -380,3 +381,117 @@ def test_cover_and_planning_prompts_zero_cjk_when_english(monkeypatch):
         instruction="Highlight key insights.",
     )
     assert not has_cjk(screening)
+
+
+def test_wave5_studio_inline_prompts_language_routing(monkeypatch, tmp_path):
+    from backend.api.v1 import studio as studio_api
+    from backend.services.studio import cover_design, game_edits, intelligence, jobs, models, subtitle_promo
+
+    # 1. game_edits._propose_edits
+    ge_prompts = []
+    monkeypatch.setattr(
+        game_edits.intelligence,
+        "text_json",
+        lambda prompt, payload: ge_prompts.append(prompt) or {"edits": []},
+    )
+    shots = [{"start": 0.0, "end": 5.0, "label": "Clutch", "evidence": "Play"}]
+    choices = [{0: (0.0, 2.0, "Nice!")}]
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "en")
+    assert game_edits._propose_edits(shots, {0}, choices, 15, 30, subtitle=True) == []
+    assert ge_prompts[-1] == game_edits._PROMPT_EN and not has_cjk(ge_prompts[-1])
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "zh")
+    assert game_edits._propose_edits(shots, {0}, choices, 15, 30, subtitle=True) == []
+    assert ge_prompts[-1] == game_edits._PROMPT
+
+    # 2. cover_design._choose_with_vision
+    cd_calls = []
+    monkeypatch.setattr(intelligence, "source_frame_analysis_allowed", lambda: True)
+    monkeypatch.setattr("backend.services.studio.vision_settings.effective", lambda: {"model": "gpt-4o"})
+    monkeypatch.setattr(cover_design, "_thumb", lambda *_a, **_kw: "data:image/jpeg;base64,stub")
+    monkeypatch.setattr(
+        intelligence,
+        "vision_call",
+        lambda content, _cfg=None: cd_calls.append(content) or {"best": 1},
+    )
+    cands = [(b"img1", None, 10.0, True, 1.0)]
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "en")
+    assert cover_design._choose_with_vision(cands, "Alice", "Bob") == (0, True)
+    en_parts = [c["text"] for c in cd_calls[-1] if c.get("type") == "text"]
+    assert all(not has_cjk(t) for t in en_parts) and "Frame 1" in en_parts
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "zh")
+    assert cover_design._choose_with_vision(cands, "Alice", "Bob") == (0, True)
+    zh_parts = [c["text"] for c in cd_calls[-1] if c.get("type") == "text"]
+    assert any("画面 1" in t for t in zh_parts)
+
+    # 3. jobs._burned_caption_language
+    job_calls = []
+    video_file = tmp_path / "clip.mp4"
+    video_file.write_bytes(b"00")
+    monkeypatch.setattr("backend.services.publish_export._probe", lambda _v: {"duration": 10.0})
+    monkeypatch.setattr(
+        "subprocess.run",
+        lambda cmd, **_kw: Path(cmd[-1]).write_bytes(b"jpg"),
+    )
+    monkeypatch.setattr(
+        intelligence,
+        "vision_call",
+        lambda content, _cfg=None: job_calls.append(content) or {"language": "en"},
+    )
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "en")
+    assert jobs._burned_caption_language(video_file, True, title="Interview") == "en"
+    assert job_calls[-1][0]["text"] == jobs.BURNED_LANGUAGE_PROMPT_EN
+    assert not has_cjk(job_calls[-1][0]["text"])
+    monkeypatch.setenv("AUTOCLIP_OUTPUT_LANGUAGE", "zh")
+    assert jobs._burned_caption_language(video_file, True, title="Interview") == "en"
+    assert job_calls[-1][0]["text"] == jobs.BURNED_LANGUAGE_PROMPT
+
+    # 4. subtitle_promo.make_promos
+    promo_calls = []
+    monkeypatch.setattr(
+        subtitle_promo,
+        "make_highlights",
+        lambda *_a, **_kw: [
+            {
+                "id": "d1",
+                "title": "Sample",
+                "hook": "Look",
+                "scenes": [{"id": "s1", "start": 0.0, "end": 5.0}],
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        subtitle_promo,
+        "_load_srt_entries",
+        lambda _pid: [{"start_time": "00:00:00,500", "end_time": "00:00:04,500", "text": "Great workflow"}],
+    )
+    monkeypatch.setattr(
+        subtitle_promo.intelligence,
+        "text_json",
+        lambda prompt, payload: promo_calls.append(prompt) or {
+            "drafts": [{"candidate": 0, "title": "Clean Promo", "hook": "Start fast"}]
+        },
+    )
+    out = subtitle_promo.make_promos("p1", [], models.Preferences(language="en"), 20.0)
+    assert len(out) == 1
+    assert promo_calls[-1] == subtitle_promo._PROMO_PROMPT_EN and not has_cjk(promo_calls[-1])
+
+    # 5. api.v1.studio.rewrite
+    rw_calls = []
+    draft = models.Draft(
+        id="d1",
+        title="Original",
+        hook="Hook",
+        language="en",
+        scenes=[models.Scene(id="s1", start=0.0, end=5.0)],
+    )
+    req = models.RewriteRequest(draft=draft, instruction="Tighten hook")
+    monkeypatch.setattr(studio_api, "project_or_404", lambda _pid, _db: None)
+    monkeypatch.setattr(studio_api.store, "read", lambda _pid: {"drafts": [{"id": "d1"}]})
+    monkeypatch.setattr(
+        studio_api.intelligence,
+        "text_json",
+        lambda prompt, payload: rw_calls.append(prompt) or {"title": "Sharper", "hook": "Tighter"},
+    )
+    rewritten = studio_api.rewrite("p1", req, db=None)
+    assert rewritten.title == "Sharper"
+    assert rw_calls[-1] == studio_api._REWRITE_PROMPT_EN and not has_cjk(rw_calls[-1])

@@ -171,7 +171,7 @@ try:
         paths = get_desktop_paths()
         db_file = os.path.join(str(paths.data_dir), "progress.db")
         store = SqliteProgressStore(db_file)
-        logger.info(f"桌面模式使用SQLite进度存储: {db_file}")
+        logger.info(f"Desktop mode using SQLite progress store: {db_file}")
     else:
         if redis is None:
             raise RuntimeError("redis 未安装")
@@ -180,7 +180,7 @@ try:
         r_client = redis.Redis.from_url(redis_url, decode_responses=True)
         r_client.ping()
         store = RedisProgressStore(r_client)
-        logger.info("Server模式使用Redis进度存储")
+        logger.info("Server mode using Redis progress store")
 except Exception as e:
     # 自动降级到SQLite
     try:
@@ -193,9 +193,9 @@ except Exception as e:
             from pathlib import Path
             db_file = str((Path(__file__).parent.parent.parent / 'data' / 'progress.db').resolve())
         store = SqliteProgressStore(db_file)
-        logger.warning(f"Redis不可用或未安装，自动降级到SQLite进度存储: {db_file}，原因: {e}")
+        logger.warning(f"Redis unavailable or not installed; falling back to SQLite progress store {db_file}, reason: {e}")
     except Exception as e2:
-        logger.error(f"初始化进度存储失败: {e2}")
+        logger.error(f"Failed to initialize progress store: {e2}")
         store = None
 
 
@@ -314,16 +314,16 @@ def emit_progress(project_id: str, stage: str, message: str = "", subpercent: Op
         try:
             fn(payload)
         except Exception as e:  # noqa: BLE001
-            logger.debug(f"进度监听器异常: {e}")
+            logger.debug(f"Progress listener error: {e}")
 
     if not store:
-        logger.warning("进度存储未初始化，跳过进度发送")
+        logger.warning("Progress store uninitialized; skipping progress emit")
     else:
         try:
             store.save(project_id, stage, percent, message, payload["ts"])
-            logger.info(f"进度事件已发送: {project_id} - {stage} ({percent}%) - {message}")
+            logger.info(f"Progress event sent: {project_id} - {stage} ({percent}%) - {message}")
         except Exception as e:
-            logger.error(f"发送进度事件失败: {e}")
+            logger.error(f"Failed to send progress event: {e}")
     _mirror_studio(project_id, stage, percent, message, approximate=not measured)
 
 
@@ -369,11 +369,11 @@ def note_activity(project_id: str, message: str) -> None:
         try:
             fn(payload)
         except Exception:  # noqa: BLE001
-            logger.debug("进度监听器异常", exc_info=True)
+            logger.debug("Progress listener error", exc_info=True)
     try:
         store.save(project_id, payload["stage"], shown, message, payload["ts"])
     except Exception:  # noqa: BLE001
-        logger.debug("刷新进度失败", exc_info=True)
+        logger.debug("Failed to flush progress", exc_info=True)
     _mirror_studio(project_id, stage, shown, message, approximate=not _measured.get(project_id, False))
 
 
@@ -393,7 +393,7 @@ def get_progress_snapshot(project_id: str) -> Optional[Dict[str, Any]]:
     try:
         return store.get(project_id)
     except Exception as e:
-        logger.error(f"获取进度快照失败: {e}")
+        logger.error(f"Failed to get progress snapshot: {e}")
         return None
 
 
@@ -412,7 +412,7 @@ def get_multiple_progress_snapshots(project_ids: List[str]) -> List[Dict[str, An
     try:
         return store.get_many(project_ids)
     except Exception as e:
-        logger.error(f"批量获取进度快照失败: {e}")
+        logger.error(f"Failed to batch fetch progress snapshots: {e}")
         return []
 
 
@@ -429,9 +429,9 @@ def clear_progress(project_id: str):
         return
     try:
         store.delete(project_id)
-        logger.info(f"已清除项目进度数据: {project_id}")
+        logger.info(f"Cleared progress data for project: {project_id}")
     except Exception as e:
-        logger.error(f"清除进度数据失败: {e}")
+        logger.error(f"Failed to clear progress data: {e}")
 
 
 # 阶段名称映射（用于显示）

@@ -484,7 +484,7 @@ def _unlink(path: Path, label: str) -> None:
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        logger.warning("Whisper 模型的坏缓存文件没能删掉（%s）", label)
+        logger.warning("Failed to remove corrupted Whisper model cache file (%s)", label)
 
 
 def _delete_broken(snapshot: Path, items: List[_BrokenFile]) -> None:
@@ -718,7 +718,7 @@ class WhisperModelManager:
             for index, (source, endpoint) in enumerate(plan):
                 if source != "modelscope" and endpoint != OFFICIAL_ENDPOINT:
                     _disable_xet()
-                logger.info("开始下载 Whisper 模型 %s (%s, 源 %s)", model_name, repo_id, source)
+                logger.info("Downloading Whisper model %s (%s, source %s)", model_name, repo_id, source)
                 args = dict(repo_id=repo_id, cache_dir=str(whisper_runtime.get_models_dir() / "hub"), endpoint=endpoint)
                 # A bad snapshot file is deleted and fetched again with a normal download.
                 # force_download only refreshes the blob and leaves a copy-layout file in place.
@@ -739,7 +739,7 @@ class WhisperModelManager:
                     except Exception as e:  # noqa: BLE001
                         last_source_err = e
                         if attempt == 0 and download_failure_code(e) == "network":
-                            logger.warning("Whisper 模型 %s 从 %s 网络中断（%s），2 秒后同源重试一次",
+                            logger.warning("Whisper model %s download from %s interrupted (%s); retrying once on same source in 2s",
                                            model_name, source, type(e).__name__)
                             time.sleep(2.0)
                             continue
@@ -748,7 +748,7 @@ class WhisperModelManager:
                     e = last_source_err
                     failures.append(f"{source}: {type(e).__name__}: {e}")
                     if index + 1 < len(plan):
-                        logger.warning("Whisper 模型 %s 从 %s 下载失败（%s），改用 %s",
+                        logger.warning("Whisper model %s download from %s failed (%s); falling back to %s",
                                        model_name, source, type(e).__name__, plan[index + 1][0])
                         continue
                     if len(failures) > 1:
@@ -758,13 +758,13 @@ class WhisperModelManager:
                     self._download_state[model_name] = {
                         "status": "downloaded", "progress": 100, "error": None, "source": source,
                     }
-                logger.info("Whisper 模型 %s 下载完成（源 %s）", model_name, source)
+                logger.info("Whisper model %s download complete (source %s)", model_name, source)
                 return
         except Exception as e:  # noqa: BLE001
             # 换源过程中的失败只 warning。状态变成 error 时上报一次，事件里只有错误码。
             # warning 而不是 error：LoggingIntegration(event_level=ERROR) 会把可恢复错误打进 Sentry。
             logger.warning(
-                "下载 Whisper 模型 %s 失败: %s: %s",
+                "Failed to download Whisper model %s: %s: %s",
                 model_name, type(e).__name__, e,
             )
             from backend.core import sentry_setup
@@ -805,10 +805,10 @@ class WhisperModelManager:
                 shutil.rmtree(d, ignore_errors=True)
             with self._lock:
                 self._download_state.pop(model_name, None)
-            logger.info(f"Whisper 模型 {model_name} 已删除")
+            logger.info(f"Whisper model {model_name} deleted")
             return True
         except Exception as e:  # noqa: BLE001
-            logger.error(f"删除 Whisper 模型 {model_name} 失败: {e}")
+            logger.error(f"Failed to delete Whisper model {model_name}: {e}")
             return False
 
 

@@ -38,7 +38,7 @@ class ConnectionManager:
             self._send_worker(user_id)
         )
         
-        logger.info(f"用户 {user_id} 已连接")
+        logger.info(f"User {user_id} connected")
     
     async def disconnect(self, user_id: str):
         """断开WebSocket连接"""
@@ -66,7 +66,7 @@ class ConnectionManager:
         for topic in self.topic_subscribers:
             self.topic_subscribers[topic].discard(user_id)
         
-        logger.info(f"用户 {user_id} 已断开连接")
+        logger.info(f"User {user_id} disconnected")
     
     async def _send_worker(self, user_id: str):
         """发送工作器 - 从队列中取消息并发送"""
@@ -80,14 +80,14 @@ class ConnectionManager:
                     try:
                         await self.active_connections[user_id].send_text(json.dumps(message))
                     except Exception as e:
-                        logger.error(f"发送消息给用户 {user_id} 失败: {e}")
+                        logger.error(f"Failed to send message to user {user_id}: {e}")
                         break
                 
                 self.send_queues[user_id].task_done()
         except asyncio.CancelledError:
-            logger.debug(f"用户 {user_id} 发送工作器已取消")
+            logger.debug(f"User {user_id} sender worker cancelled")
         except Exception as e:
-            logger.error(f"用户 {user_id} 发送工作器异常: {e}")
+            logger.error(f"User {user_id} sender worker error: {e}")
 
     async def send_personal_message(self, message: Dict[str, Any], user_id: str):
         """发送个人消息 - 队列化发送"""
@@ -95,7 +95,7 @@ class ConnectionManager:
             try:
                 await self.send_queues[user_id].put(message)
             except Exception as e:
-                logger.error(f"将消息加入队列失败 {user_id}: {e}")
+                logger.error(f"Failed to enqueue message for {user_id}: {e}")
                 await self.disconnect(user_id)
     
     async def broadcast(self, message: Dict[str, Any]):
@@ -105,7 +105,7 @@ class ConnectionManager:
             try:
                 await self.send_personal_message(message, user_id)
             except Exception as e:
-                logger.error(f"广播消息给用户 {user_id} 失败: {e}")
+                logger.error(f"Failed to broadcast message to user {user_id}: {e}")
                 disconnected_users.append(user_id)
         
         # 清理断开的连接
@@ -123,7 +123,7 @@ class ConnectionManager:
                 try:
                     await self.send_personal_message(message, user_id)
                 except Exception as e:
-                    logger.error(f"发送主题消息给用户 {user_id} 失败: {e}")
+                    logger.error(f"Failed to send topic message to user {user_id}: {e}")
                     disconnected_users.append(user_id)
         
         # 清理断开的连接
@@ -141,7 +141,7 @@ class ConnectionManager:
             self.topic_subscribers[topic] = set()
         
         self.topic_subscribers[topic].add(user_id)
-        logger.info(f"用户 {user_id} 订阅主题 {topic}")
+        logger.info(f"User {user_id} subscribed to topic {topic}")
     
     def unsubscribe_from_topic(self, user_id: str, topic: str):
         """用户取消订阅主题"""
@@ -151,7 +151,7 @@ class ConnectionManager:
         if topic in self.topic_subscribers:
             self.topic_subscribers[topic].discard(user_id)
         
-        logger.info(f"用户 {user_id} 取消订阅主题 {topic}")
+        logger.info(f"User {user_id} unsubscribed from topic {topic}")
     
     def get_connection_count(self) -> int:
         """获取当前连接数"""

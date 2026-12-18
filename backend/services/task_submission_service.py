@@ -26,7 +26,7 @@ class TaskSubmissionService:
             任务提交结果
         """
         try:
-            logger.info(f"提交视频流水线任务: {project_id}")
+            logger.info(f"Submitting video pipeline task: {project_id}")
             
             # 直接使用celery_app提交任务
             celery_task = celery_app.send_task(
@@ -34,7 +34,7 @@ class TaskSubmissionService:
                 args=[project_id, input_video_path, input_srt_path]
             )
             
-            logger.info(f"视频流水线任务已提交: {celery_task.id}")
+            logger.info(f"Video pipeline task submitted: {celery_task.id}")
             
             return {
                 'success': True,
@@ -44,7 +44,7 @@ class TaskSubmissionService:
             }
             
         except Exception as e:
-            logger.error(f"提交视频流水线任务失败: {project_id}, 错误: {e}")
+            logger.error(f"Failed to submit video pipeline task: {project_id}, error: {e}")
             return {
                 'success': False,
                 'error': str(e),
@@ -65,7 +65,7 @@ class TaskSubmissionService:
             任务提交结果
         """
         try:
-            logger.info(f"提交单个步骤任务: {project_id}, {step}")
+            logger.info(f"Submitting single-step task: {project_id}, {step}")
             
             # 直接使用celery_app提交任务
             celery_task = celery_app.send_task(
@@ -73,7 +73,7 @@ class TaskSubmissionService:
                 args=[project_id, step, config]
             )
             
-            logger.info(f"单个步骤任务已提交: {celery_task.id}")
+            logger.info(f"Single-step task submitted: {celery_task.id}")
             
             return {
                 'success': True,
@@ -84,7 +84,7 @@ class TaskSubmissionService:
             }
             
         except Exception as e:
-            logger.error(f"提交单个步骤任务失败: {project_id}, {step}, 错误: {e}")
+            logger.error(f"Failed to submit single-step task: {project_id}, {step}, error: {e}")
             return {
                 'success': False,
                 'error': str(e),

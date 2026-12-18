@@ -79,7 +79,7 @@ def _write_install_error(message: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((message or "更新失败")[:500], encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
-        logger.warning("记录 yt-dlp 更新失败原因失败: %s", exc)
+        logger.warning("Failed to record yt-dlp update failure reason: %s", exc)
 
 
 def _clear_install_error() -> None:
@@ -231,7 +231,7 @@ def _prune_stale_releases(keep: Optional[Path]) -> None:
                 try:
                     _pointer_path().unlink(missing_ok=True)
                 except OSError as exc:
-                    logger.debug("跳过清理 yt-dlp 指针文件: %s", exc)
+                    logger.debug("Skipped cleaning yt-dlp pointer file: %s", exc)
 
 
 def ensure_on_path() -> bool:
@@ -302,10 +302,10 @@ def _probe_staged_version(staging_dir: Path) -> Optional[str]:
     try:
         proc = subprocess.run(cmd, **kwargs)
     except subprocess.TimeoutExpired:
-        logger.warning("yt-dlp 热更新校验超时")
+        logger.warning("yt-dlp hot-update verification timed out")
         return None
     if proc.returncode != 0:
-        logger.warning("yt-dlp 热更新校验失败 (exit=%s): %s", proc.returncode, (proc.stderr or "")[:300])
+        logger.warning("yt-dlp hot-update verification failed (exit=%s): %s", proc.returncode, (proc.stderr or "")[:300])
         return None
     lines = (proc.stdout or "").strip().splitlines()
     return lines[-1].strip() if lines else None
@@ -396,7 +396,7 @@ def _do_update(index_url: Optional[str]) -> None:
         )
         if code == pip_install.CANCEL_EXIT:
             _set_state(status="idle", progress=0, message="更新已取消")
-            logger.info("yt-dlp 热更新已取消")
+            logger.info("yt-dlp hot-update cancelled")
             return
         if code != 0:
             message = pip_install.failure_message(code, failures, " yt-dlp ")
@@ -407,7 +407,7 @@ def _do_update(index_url: Optional[str]) -> None:
                 error_code=pip_install.error_code(code, failures),
             )
             _write_install_error(message)
-            logger.error("yt-dlp 热更新失败: %s", "; ".join(failures) or message)
+            logger.error("yt-dlp hot-update failed: %s", "; ".join(failures) or message)
             return
 
         _set_state(progress=92, message="正在校验新版本下载器…")
@@ -440,9 +440,9 @@ def _do_update(index_url: Optional[str]) -> None:
             error_code="",
             restart_required=was_loaded,
         )
-        logger.info("yt-dlp 热更新成功: version=%s restart_required=%s", staged_ver, was_loaded)
+        logger.info("yt-dlp hot-update succeeded: version=%s restart_required=%s", staged_ver, was_loaded)
     except Exception as exc:  # noqa: BLE001
-        logger.error("yt-dlp 热更新异常: %s", exc, exc_info=True)
+        logger.error("yt-dlp hot-update error: %s", exc, exc_info=True)
         message = f"更新异常: {exc}"
         _write_install_error(message)
         _set_state(status="error", progress=0, message=message, error_code="unexpected")
@@ -489,7 +489,7 @@ def rollback_to_previous() -> Dict[str, Any]:
                     else f"已回滚至上一版本 yt-dlp ({probed})"
                 )
                 _set_state(status="idle", progress=0, message=msg, error_code="", restart_required=was_loaded)
-                logger.info("yt-dlp 已回滚至上一版本: version=%s", probed)
+                logger.info("yt-dlp rolled back to previous version: version=%s", probed)
                 return {
                     "success": True,
                     "rolled_back": True,
@@ -536,8 +536,8 @@ def maybe_auto_update_on_failure(
         try:
             _write_last_auto_check(ts, reason)
         except OSError as exc:
-            logger.debug("写入 yt-dlp 自动检查时间戳失败: %s", exc)
-    logger.info("触发 yt-dlp 失败后自动热更新检查 (reason=%s, blocking=%s)", reason, blocking)
+            logger.debug("Failed to write yt-dlp auto-check timestamp: %s", exc)
+    logger.info("Triggered automatic post-failure yt-dlp hot-update check (reason=%s, blocking=%s)", reason, blocking)
     if blocking:
         _do_update(index_url)
         st = get_status()
@@ -574,5 +574,5 @@ def reset_to_bundled() -> Dict[str, Any]:
         _set_state(status="idle", progress=0, message=msg, error_code="", restart_required=was_loaded)
         return {"success": True, "message": msg, "restart_required": was_loaded}
     except Exception as exc:  # noqa: BLE001
-        logger.error("重置 yt-dlp 热更新目录失败: %s", exc)
+        logger.error("Failed to reset yt-dlp hot-update directory: %s", exc)
         return {"success": False, "message": str(exc)}

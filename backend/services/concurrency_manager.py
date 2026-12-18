@@ -89,15 +89,15 @@ class ConcurrencyManager:
                 
                 # 检查锁是否已超时
                 if datetime.now() - existing_lock.acquired_at > existing_lock.timeout:
-                    logger.warning(f"锁已超时，强制释放: {resource_id}")
+                    logger.warning(f"Lock timed out; force releasing: {resource_id}")
                     self._release_lock_internal(resource_id)
                 else:
                     # 检查是否为同一任务
                     if existing_lock.task_id == task_id:
-                        logger.debug(f"任务 {task_id} 已持有锁: {resource_id}")
+                        logger.debug(f"Task {task_id} already holds lock: {resource_id}")
                         return True
                     else:
-                        logger.warning(f"资源 {resource_id} 已被任务 {existing_lock.task_id} 锁定")
+                        logger.warning(f"Resource {resource_id} is already locked by task {existing_lock.task_id}")
                         return False
             
             # 创建新锁
@@ -109,7 +109,7 @@ class ConcurrencyManager:
             )
             
             self._locks[resource_id] = lock_info
-            logger.info(f"任务 {task_id} 成功获取锁: {resource_id}")
+            logger.info(f"Task {task_id} acquired lock: {resource_id}")
             return True
     
     def release_lock(self, resource_id: str, task_id: str) -> bool:
@@ -125,12 +125,12 @@ class ConcurrencyManager:
         """
         with self._lock:
             if resource_id not in self._locks:
-                logger.warning(f"尝试释放不存在的锁: {resource_id}")
+                logger.warning(f"Attempted to release non-existent lock: {resource_id}")
                 return False
             
             lock_info = self._locks[resource_id]
             if lock_info.task_id != task_id:
-                logger.warning(f"任务 {task_id} 尝试释放不属于自己的锁: {resource_id}")
+                logger.warning(f"Task {task_id} attempted to release lock it does not own: {resource_id}")
                 return False
             
             return self._release_lock_internal(resource_id)
@@ -141,7 +141,7 @@ class ConcurrencyManager:
             lock_info = self._locks[resource_id]
             lock_info.is_released = True
             del self._locks[resource_id]
-            logger.info(f"锁已释放: {resource_id}")
+            logger.info(f"Lock released: {resource_id}")
             return True
         return False
     
@@ -186,7 +186,7 @@ class ConcurrencyManager:
             
             for resource_id in expired_resources:
                 self._release_lock_internal(resource_id)
-                logger.info(f"清理过期锁: {resource_id}")
+                logger.info(f"Cleaned up expired lock: {resource_id}")
     
     def get_all_locks(self) -> Dict[str, Dict[str, Any]]:
         """获取所有锁信息"""
@@ -261,7 +261,7 @@ class TaskScheduler:
                 "task_info": task_info
             }
         
-        logger.info(f"任务已启动: {task_id} (项目: {project_id})")
+        logger.info(f"Task started: {task_id} (project: {project_id})")
         return True
     
     def finish_task(self, project_id: str, task_id: str):
@@ -276,7 +276,7 @@ class TaskScheduler:
             if task_id in self._running_tasks:
                 del self._running_tasks[task_id]
         
-        logger.info(f"任务已完成: {task_id} (项目: {project_id})")
+        logger.info(f"Task completed: {task_id} (project: {project_id})")
     
     def get_running_tasks(self) -> Dict[str, Dict[str, Any]]:
         """获取运行中的任务"""

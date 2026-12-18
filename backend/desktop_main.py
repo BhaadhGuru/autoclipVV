@@ -94,7 +94,7 @@ class DesktopServiceManager:
         """桌面版不启动 Celery。Docker / 脚本模式仍用独立 worker。"""
         self.celery_app = None
         self.celery_worker = None
-        self.logger.info("桌面模式不启动 Celery；Studio 任务在本进程线程池执行")
+        self.logger.info("Desktop mode skips Celery; Studio jobs run in the in-process thread pool")
     
     def _start_fastapi_server(self):
         """启动FastAPI服务器"""
@@ -128,13 +128,13 @@ class DesktopServiceManager:
             with open(port_file, 'w') as f:
                 f.write(str(self.actual_port))
             
-            self.logger.info(f"🚀 后端服务启动在端口: {self.actual_port}")
+            self.logger.info(f"Backend service listening on port: {self.actual_port}")
             
             # 运行服务器
             server.run(sockets=[server_socket])
             
         except Exception as e:
-            self.logger.error(f"❌ FastAPI 服务器启动失败: {e}")
+            self.logger.error(f"FastAPI server failed to start: {e}")
             print(f"BACKEND_ERROR={e}", flush=True)
             self.is_running = False
             if getattr(self, "celery_worker_process", None):
@@ -145,7 +145,7 @@ class DesktopServiceManager:
     def start(self):
         """启动所有服务"""
         if self.is_running:
-            self.logger.warning("服务已在运行中")
+            self.logger.warning("Service is already running")
             return
         
         try:
@@ -164,11 +164,11 @@ class DesktopServiceManager:
             )
             self.server_thread.start()
             
-            self.logger.info(f"🚀 AutoClip Desktop 服务启动成功")
-            self.logger.info(f"🌐 API地址: http://{self.config.host}:<dynamic>")
+            self.logger.info("AutoClip Desktop service started successfully")
+            self.logger.info(f"API URL: http://{self.config.host}:<dynamic>")
             
         except Exception as e:
-            self.logger.error(f"❌ 服务启动失败: {e}")
+            self.logger.error(f"Service startup failed: {e}")
             self.stop()
             raise
     
@@ -178,7 +178,7 @@ class DesktopServiceManager:
             return
         
         try:
-            self.logger.info("🛑 正在停止服务...")
+            self.logger.info("Stopping service...")
             
             # 停止Celery Worker进程
             if hasattr(self, 'celery_worker_process') and self.celery_worker_process:
@@ -187,13 +187,13 @@ class DesktopServiceManager:
                     # 等待进程优雅退出
                     try:
                         self.celery_worker_process.wait(timeout=5)
-                        self.logger.info("✅ Celery Worker 已停止")
+                        self.logger.info("Celery worker stopped")
                     except subprocess.TimeoutExpired:
-                        self.logger.warning("Celery Worker 未能在5秒内停止，强制终止")
+                        self.logger.warning("Celery worker did not stop within 5 seconds; force terminating")
                         self.celery_worker_process.kill()
                         self.celery_worker_process.wait()
                 except Exception as e:
-                    self.logger.error(f"停止Celery Worker失败: {e}")
+                    self.logger.error(f"Failed to stop Celery worker: {e}")
                 finally:
                     self.celery_worker_process = None
 
@@ -205,14 +205,14 @@ class DesktopServiceManager:
                 # 等待服务器线程自然结束
                 self.server_thread.join(timeout=5)
                 if self.server_thread.is_alive():
-                    self.logger.warning("服务器线程未能在5秒内结束")
+                    self.logger.warning("Server thread did not exit within 5 seconds")
             
             self.is_running = False
             self.start_time = None
-            self.logger.info("✅ 服务已停止")
+            self.logger.info("Service stopped")
             
         except Exception as e:
-            self.logger.error(f"❌ 停止服务失败: {e}")
+            self.logger.error(f"Failed to stop service: {e}")
     
     def shutdown_for_lost_parent(self, parent_pid: int, *, exit=os._exit, grace: float = 5.0) -> None:
         """The desktop app died without stopping us (kill -9, crash; RC156 #20): exit cleanly.
@@ -227,13 +227,13 @@ class DesktopServiceManager:
         from backend.core import parent_watch
         from backend.core import project_cancellation
         project_cancellation.begin_shutdown()
-        self.logger.warning('🛑 桌面应用 (pid %s) 已退出，后端随之关闭', parent_pid)
+        self.logger.warning('Desktop app (pid %s) exited; shutting down backend', parent_pid)
         try:
             killed = parent_watch.terminate_children()
             if killed:
-                self.logger.info('已结束 %d 个子进程', killed)
+                self.logger.info('Terminated %d child process(es)', killed)
         except Exception as error:  # noqa: BLE001 - keep going: exiting matters more
-            self.logger.warning('结束子进程失败: %s', type(error).__name__)
+            self.logger.warning('Failed to terminate child process: %s', type(error).__name__)
         if self.server is not None:
             self.server.should_exit = True
         if self.server_thread and self.server_thread.is_alive():
@@ -242,7 +242,7 @@ class DesktopServiceManager:
             from backend.core.database import engine
             engine.dispose()
         except Exception as error:  # noqa: BLE001
-            self.logger.warning('关闭数据库连接失败: %s', type(error).__name__)
+            self.logger.warning('Failed to close database connections: %s', type(error).__name__)
         self.is_running = False
         logging.shutdown()
         exit(0)

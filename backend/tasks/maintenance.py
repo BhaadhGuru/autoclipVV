@@ -31,7 +31,7 @@ def cleanup_expired_tasks(self, days: int = 7) -> Dict[str, Any]:
     Returns:
         清理结果
     """
-    logger.info(f"开始清理过期任务，过期天数: {days}")
+    logger.info(f"Starting cleanup of expired tasks older than {days} day(s)")
     
     try:
         # 创建数据库会话
@@ -62,12 +62,12 @@ def cleanup_expired_tasks(self, days: int = 7) -> Dict[str, Any]:
                     task_repo.delete(task.id)
                     cleaned_count += 1
                     
-                    logger.info(f"已清理过期任务: {task.id}")
+                    logger.info(f"Cleaned expired task: {task.id}")
                     
                 except Exception as e:
-                    logger.error(f"清理任务失败: {task.id}, 错误: {e}")
+                    logger.error(f"Failed to clean up task: {task.id}, error: {e}")
             
-            logger.info(f"过期任务清理完成，共清理 {cleaned_count} 个任务")
+            logger.info(f"Expired task cleanup complete; cleaned {cleaned_count} task(s)")
             return {
                 'success': True,
                 'cleaned_count': cleaned_count,
@@ -79,7 +79,7 @@ def cleanup_expired_tasks(self, days: int = 7) -> Dict[str, Any]:
             db.close()
             
     except Exception as e:
-        logger.error(f"清理过期任务失败，错误: {e}")
+        logger.error(f"Failed to clean up expired tasks: {e}")
         raise
 
 
@@ -91,7 +91,7 @@ def health_check(self) -> Dict[str, Any]:
     Returns:
         健康检查结果
     """
-    logger.info("开始系统健康检查")
+    logger.info("Starting system health check")
     
     try:
         health_status = {
@@ -144,11 +144,11 @@ def health_check(self) -> Dict[str, Any]:
         except Exception as e:
             health_status['checks']['memory'] = {'status': 'unknown', 'message': f'无法检查内存状态: {e}'}
         
-        logger.info(f"系统健康检查完成，状态: {health_status['status']}")
+        logger.info(f"System health check complete, status: {health_status['status']}")
         return health_status
         
     except Exception as e:
-        logger.error(f"系统健康检查失败，错误: {e}")
+        logger.error(f"System health check failed: {e}")
         raise
 
 
@@ -164,7 +164,7 @@ def backup_project_data(self, project_id: str, backup_path: str = None) -> Dict[
     Returns:
         备份结果
     """
-    logger.info(f"开始备份项目数据: {project_id}")
+    logger.info(f"Starting project data backup: {project_id}")
     
     try:
         # 创建数据库会话
@@ -223,7 +223,7 @@ def backup_project_data(self, project_id: str, backup_path: str = None) -> Dict[
             with open(backup_file, 'w', encoding='utf-8') as f:
                 json.dump(project_data, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"项目数据备份完成: {project_id} -> {backup_path}")
+            logger.info(f"Project data backup complete: {project_id} -> {backup_path}")
             return {
                 'success': True,
                 'project_id': project_id,
@@ -236,5 +236,5 @@ def backup_project_data(self, project_id: str, backup_path: str = None) -> Dict[
             db.close()
             
     except Exception as e:
-        logger.error(f"项目数据备份失败: {project_id}, 错误: {e}")
+        logger.error(f"Project data backup failed: {project_id}, error: {e}")
         raise

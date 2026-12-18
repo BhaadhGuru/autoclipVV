@@ -38,7 +38,7 @@ async def get_tasks(
         )
         return tasks
     except Exception as e:
-        logger.exception("获取任务列表失败")
+        logger.exception("Failed to list tasks")
         raise HTTPException(status_code=500, detail="获取任务列表失败，请稍后重试")
 
 @router.get("/project/{project_id}", response_model=List[TaskResponse])
@@ -52,7 +52,7 @@ async def get_project_tasks(
         tasks = task_service.get_tasks_by_project_id(project_id)
         return tasks
     except Exception as e:
-        logger.exception("获取项目任务失败: %s", project_id)
+        logger.exception("Failed to get project tasks: %s", project_id)
         raise HTTPException(status_code=500, detail="获取项目任务失败，请稍后重试")
 
 @router.get("/{task_id}", response_model=TaskResponse)
@@ -70,7 +70,7 @@ async def get_task(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("获取任务详情失败: %s", task_id)
+        logger.exception("Failed to get task details: %s", task_id)
         raise HTTPException(status_code=500, detail="获取任务详情失败，请稍后重试")
 
 @router.post("/", response_model=TaskResponse)
@@ -84,7 +84,7 @@ async def create_task(
         task = task_service.create_task(task_data)
         return task
     except Exception as e:
-        logger.exception("创建任务失败")
+        logger.exception("Failed to create task")
         raise HTTPException(status_code=500, detail="创建任务失败，请稍后重试")
 
 @router.put("/{task_id}", response_model=TaskResponse)
@@ -103,7 +103,7 @@ async def update_task(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("更新任务失败: %s", task_id)
+        logger.exception("Failed to update task: %s", task_id)
         raise HTTPException(status_code=500, detail="更新任务失败，请稍后重试")
 
 @router.delete("/{task_id}")
@@ -121,7 +121,7 @@ async def delete_task(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("删除任务失败: %s", task_id)
+        logger.exception("Failed to delete task: %s", task_id)
         raise HTTPException(status_code=500, detail="删除任务失败，请稍后重试")
 
 @router.post("/{task_id}/submit")
@@ -171,7 +171,7 @@ async def submit_task(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("提交任务失败: %s", task_id)
+        logger.exception("Failed to submit task: %s", task_id)
         raise HTTPException(status_code=500, detail="提交任务失败，请稍后重试")
 
 @router.post("/{task_id}/retry")
@@ -224,7 +224,7 @@ async def retry_task(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("重试任务失败: %s", task_id)
+        logger.exception("Failed to retry task: %s", task_id)
         raise HTTPException(status_code=500, detail="重试任务失败，请稍后重试")
 
 @router.get("/{task_id}/status")
@@ -250,6 +250,6 @@ async def get_task_status(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("获取任务状态失败: %s", task_id)
+        logger.exception("Failed to get task status: %s", task_id)
         raise HTTPException(status_code=500, detail="获取任务状态失败，请稍后重试")
 

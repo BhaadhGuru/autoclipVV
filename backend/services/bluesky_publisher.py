@@ -100,7 +100,7 @@ def load_config() -> BlueskyConfig:
             if isinstance(raw, dict):
                 file_data = raw
         except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+            logger.warning("Failed to read %s: %s", path, exc)
 
     if env_handle and env_pass:
         try:
@@ -498,7 +498,7 @@ def publish_clip(
     try:
         _write_record(req.project_id, record)
     except OSError as exc:
-        logger.warning("Bluesky 已发布（%s），但本地写入记录失败: %s", post_url, exc)
+        logger.warning("Bluesky post published (%s), but writing local record failed: %s", post_url, exc)
         record_warning = f"Bluesky 已发布（{post_url}），但本地写入记录失败：{exc}。请勿重复提交。"
     out = {
         "ok": True,
@@ -593,7 +593,7 @@ def _run_job(job_id: str, req: BlueskyPublishRequest) -> None:
             job["warning"] = result["warning"]
         _remember_job(job, suppress_disk_error=True)
     except Exception as exc:
-        logger.exception("Bluesky 发布失败")
+        logger.exception("Bluesky publish failed")
         job.update(status="failed", error=str(exc)[:500])
         _remember_job(job, suppress_disk_error=True)
 

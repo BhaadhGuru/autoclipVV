@@ -14,7 +14,7 @@ router = APIRouter(prefix="/simple-progress", tags=["simple-progress"])
 
 
 @router.get("/snapshot")
-def get_progress_snapshots(project_ids: List[str] = Query(..., description="项目ID列表")):
+def get_progress_snapshots(project_ids: List[str] = Query(..., description="List of project IDs")):
     """
     批量获取项目进度快照
     
@@ -29,11 +29,11 @@ def get_progress_snapshots(project_ids: List[str] = Query(..., description="项�
             return []
             
         snapshots = get_multiple_progress_snapshots(project_ids)
-        logger.info(f"获取进度快照: {len(snapshots)} 个项目")
+        logger.info(f"Fetched progress snapshots: {len(snapshots)} projects")
         return snapshots
         
     except Exception as e:
-        logger.error(f"获取进度快照失败: {e}")
+        logger.error(f"Failed to get progress snapshots: {e}")
         raise HTTPException(status_code=500, detail=f"获取进度快照失败: {str(e)}")
 
 
@@ -63,7 +63,7 @@ def get_single_progress_snapshot(project_id: str):
         return snapshot
         
     except Exception as e:
-        logger.error(f"获取项目进度快照失败: {e}")
+        logger.error(f"Failed to get project progress snapshot: {e}")
         raise HTTPException(status_code=500, detail=f"获取项目进度快照失败: {str(e)}")
 
 

@@ -206,7 +206,7 @@ def load_config() -> CoverConfig:
             if isinstance(loaded, dict):
                 data = loaded
         except (OSError, ValueError) as exc:
-            logger.warning("读取 %s 失败: %s", path, exc)
+            logger.warning("Failed to read %s: %s", path, exc)
     file_key = str(data.get("api_key") or "").strip()
     source = "file" if (file_key or data) else "none"
     api_key = env_key or file_key
@@ -565,7 +565,7 @@ def ensure_publish_cover_jpeg(
         try:
             return existing.read_bytes()
         except OSError as exc:
-            logger.warning("读取设计封面失败: %s", exc)
+            logger.warning("Failed to read designed cover: %s", exc)
     path = Path(video_path) if video_path else None
     try:
         if path is None or not path.exists():
@@ -574,7 +574,7 @@ def ensure_publish_cover_jpeg(
             at = 0.5
         return extract_frame_jpeg(path, at_sec=at)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("投稿封面截帧失败，将空封面继续: %s", exc)
+        logger.warning("Cover frame extraction failed; continuing without cover: %s", exc)
         return None
 
 
@@ -872,7 +872,7 @@ def _run_job(job_id: str, params: dict[str, Any]) -> None:
             job.update(status="failed", error=user_visible_error(exc))
         _remember_job(job)
     except Exception as exc:  # noqa: BLE001
-        logger.exception("封面任务失败")
+        logger.exception("Cover generation task failed")
         job.update(status="failed", error=user_visible_error(exc))
         _remember_job(job)
     finally:

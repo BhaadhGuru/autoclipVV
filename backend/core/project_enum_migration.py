@@ -65,5 +65,5 @@ def _rewrite_column(conn, column: str, enum_cls, fallback) -> int:
         )
         count = result.rowcount or 0
         changed += count
-        logger.info("项目 %s：%r → %s（%s 行）", column, raw, target, count)
+        logger.info("Projects %s: %r -> %s (%s rows)", column, raw, target, count)
     return changed

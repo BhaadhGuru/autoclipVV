@@ -225,11 +225,11 @@ class TextProcessor:
             字幕数据列表，每个元素包含时间戳和文本
         """
         if not srt_path.exists():
-            logger.error(f"SRT文件不存在: {srt_path}")
+            logger.error(f"SRT file not found: {srt_path}")
             return []
         
         if srt_path.stat().st_size == 0:
-            logger.warning(f"SRT文件为空: {srt_path}")
+            logger.warning(f"SRT file is empty: {srt_path}")
             return []
 
         try:
@@ -257,11 +257,11 @@ class TextProcessor:
                 })
 
             if not subtitles:
-                logger.warning(f"成功打开SRT文件但未能解析出任何字幕内容: {srt_path}")
+                logger.warning(f"Opened SRT file but parsed no subtitle entries: {srt_path}")
             
             return subtitles
         except Exception as e:
-            logger.error(f"使用pysrt解析SRT文件'{srt_path}'时发生未知错误: {e}", exc_info=True)
+            logger.error(f"Unexpected error parsing SRT file '{srt_path}' with pysrt: {e}", exc_info=True)
             return []
     
     @staticmethod

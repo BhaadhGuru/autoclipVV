@@ -344,7 +344,7 @@ def _import_monitoring_fields(event: dict, hint: Optional[dict]) -> tuple[Option
             kind_of_exception,
         )
     except Exception:
-        logger.debug("导入失败分类不可用", exc_info=True)
+        logger.debug("Failure classifier import unavailable", exc_info=True)
         return None, None
 
     kind = None
@@ -994,19 +994,19 @@ def init_sentry(mode: str = "web") -> bool:
         return False
     # tests, source checkouts, web/Docker/scripts and tauri dev never init.
     if not _packaged_desktop_reporting(mode):
-        logger.info("非桌面正式版，跳过 Sentry")
+        logger.info("Non-desktop release build; skipping Sentry")
         return False
     release = (os.getenv("AUTOCLIP_APP_VERSION") or os.getenv("SENTRY_RELEASE") or "").strip()
     build_environment = (os.getenv("AUTOCLIP_BUILD_ENVIRONMENT") or "").strip()
     if not crash_reports_enabled():
-        logger.info("崩溃报告已关闭，跳过 Sentry")
+        logger.info("Crash reporting disabled; skipping Sentry")
         return False
     try:
         import sentry_sdk
         from sentry_sdk.integrations.fastapi import FastApiIntegration
         from sentry_sdk.integrations.logging import LoggingIntegration
     except ImportError:
-        logger.warning("未安装 sentry-sdk，崩溃上报不可用")
+        logger.warning("sentry-sdk is not installed; crash reporting unavailable")
         return False
 
     sentry_sdk.init(

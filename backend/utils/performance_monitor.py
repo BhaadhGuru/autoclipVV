@@ -238,22 +238,22 @@ class PerformanceMonitor:
             with self.lock:
                 self.metrics_history.extend(metrics)
             
-            logger.debug(f"收集性能指标: {len(metrics)} 个指标")
+            logger.debug(f"Collected {len(metrics)} performance metric(s)")
             
         except Exception as e:
-            logger.error(f"收集性能指标失败: {e}")
+            logger.error(f"Failed to collect performance metrics: {e}")
     
     async def start_monitoring(self):
         """开始监控"""
         
         if self.is_monitoring:
-            logger.warning("性能监控已在运行")
+            logger.warning("Performance monitoring is already running")
             return
         
         self.is_monitoring = True
         self.monitor_task = asyncio.create_task(self._monitoring_loop())
         
-        logger.info(f"开始性能监控，收集间隔: {self.collection_interval} 秒")
+        logger.info(f"Started performance monitoring, interval: {self.collection_interval}s")
     
     async def stop_monitoring(self):
         """停止监控"""
@@ -270,7 +270,7 @@ class PerformanceMonitor:
             except asyncio.CancelledError:
                 pass
         
-        logger.info("停止性能监控")
+        logger.info("Stopped performance monitoring")
     
     async def _monitoring_loop(self):
         """监控循环"""
@@ -282,7 +282,7 @@ class PerformanceMonitor:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error(f"监控循环错误: {e}")
+                logger.error(f"Performance monitor loop error: {e}")
                 await asyncio.sleep(self.collection_interval)
     
     def get_current_stats(self) -> SystemStats:
@@ -395,7 +395,7 @@ class PerformanceMonitor:
             self.metrics_history.clear()
             self.system_stats_history.clear()
         
-        logger.info("清空性能监控历史数据")
+        logger.info("Cleared performance monitoring history")
 
 
 # 全局性能监控器实例

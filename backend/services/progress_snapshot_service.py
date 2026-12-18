@@ -29,9 +29,9 @@ class ProgressSnapshotService:
             self.redis_client = redis.from_url(self.redis_url, decode_responses=True)
             await self.redis_client.ping()
             self._connected = True
-            logger.info("进度快照服务已连接Redis")
+            logger.info("Progress snapshot service connected to Redis")
         except Exception as e:
-            logger.error(f"连接Redis失败: {e}")
+            logger.error(f"Failed to connect to Redis: {e}")
             self._connected = False
     
     async def disconnect(self):
@@ -40,7 +40,7 @@ class ProgressSnapshotService:
             await self.redis_client.aclose()
             self.redis_client = None
         self._connected = False
-        logger.info("进度快照服务已断开Redis")
+        logger.info("Progress snapshot service disconnected from Redis")
     
     def _get_snapshot_key(self, channel: str) -> str:
         """获取快照键名"""
@@ -78,11 +78,11 @@ class ProgressSnapshotService:
             # 设置过期时间（24小时）
             await self.redis_client.expire(snapshot_key, 86400)
             
-            logger.debug(f"快照已保存: {channel} -> {snapshot_key}")
+            logger.debug(f"Snapshot saved: {channel} -> {snapshot_key}")
             return True
             
         except Exception as e:
-            logger.error(f"保存快照失败: {e}")
+            logger.error(f"Failed to save snapshot: {e}")
             return False
     
     async def get_snapshot(self, channel: str) -> Optional[dict]:
@@ -106,14 +106,14 @@ class ProgressSnapshotService:
             snapshot_data = await self.redis_client.hgetall(snapshot_key)
             
             if snapshot_data:
-                logger.debug(f"快照已获取: {channel} -> {snapshot_data}")
+                logger.debug(f"Snapshot fetched: {channel} -> {snapshot_data}")
                 return snapshot_data
             else:
-                logger.debug(f"快照不存在: {channel}")
+                logger.debug(f"Snapshot not found: {channel}")
                 return None
                 
         except Exception as e:
-            logger.error(f"获取快照失败: {e}")
+            logger.error(f"Failed to get snapshot: {e}")
             return None
     
     async def delete_snapshot(self, channel: str) -> bool:
@@ -137,14 +137,14 @@ class ProgressSnapshotService:
             result = await self.redis_client.delete(snapshot_key)
             
             if result:
-                logger.debug(f"快照已删除: {channel}")
+                logger.debug(f"Snapshot deleted: {channel}")
             else:
-                logger.debug(f"快照不存在，无需删除: {channel}")
+                logger.debug(f"Snapshot not found; nothing to delete: {channel}")
             
             return bool(result)
             
         except Exception as e:
-            logger.error(f"删除快照失败: {e}")
+            logger.error(f"Failed to delete snapshot: {e}")
             return False
     
     async def cleanup_expired_snapshots(self) -> int:
@@ -175,12 +175,12 @@ class ProgressSnapshotService:
                     cleaned_count += 1
             
             if cleaned_count > 0:
-                logger.info(f"清理了 {cleaned_count} 个过期快照")
+                logger.info(f"Cleaned up {cleaned_count} expired snapshots")
             
             return cleaned_count
             
         except Exception as e:
-            logger.error(f"清理过期快照失败: {e}")
+            logger.error(f"Failed to clean up expired snapshots: {e}")
             return 0
 
 # 全局快照服务实例

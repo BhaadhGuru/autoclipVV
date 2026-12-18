@@ -134,7 +134,7 @@ class UnifiedStorageManager:
         with open(metadata_file, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         
-        logger.info(f"元数据已保存: {metadata_file}")
+        logger.info(f"Metadata saved: {metadata_file}")
         return metadata_file
     
     def load_metadata(self, project_id: str, filename: str) -> Optional[Dict[str, Any]]:
@@ -146,7 +146,7 @@ class UnifiedStorageManager:
                 with open(metadata_file, 'r', encoding='utf-8') as f:
                     return json.load(f)
             except Exception as e:
-                logger.error(f"加载元数据失败 {metadata_file}: {e}")
+                logger.error(f"Failed to load metadata {metadata_file}: {e}")
         
         return None
     

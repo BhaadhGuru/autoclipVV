@@ -66,7 +66,7 @@ class ProjectManager:
         # 保存项目元数据
         self._save_project_metadata(project_id, project_metadata)
         
-        logger.info(f"创建项目: {project_id} ({project_name})")
+        logger.info(f"Created project: {project_id} ({project_name})")
         return project_id
     
     def get_project_paths(self, project_id: str) -> Dict[str, Path]:
@@ -205,7 +205,7 @@ class ProjectManager:
             metadata["file_info"][f"{file_type}_file"] = str(target_path)
             self._save_project_metadata(project_id, metadata)
             
-            logger.info(f"文件已保存到项目 {project_id}: {target_path}")
+            logger.info(f"File saved to project {project_id}: {target_path}")
             return str(target_path)
             
         except Exception as e:
@@ -300,7 +300,7 @@ class ProjectManager:
                 "status": "processing" if step < 6 else "completed"
             })
             
-            logger.info(f"步骤 {step} 结果已保存到项目 {project_id}")
+            logger.info(f"Saved step {step} output to project {project_id}")
             
         except Exception as e:
             raise FileIOError(f"保存处理结果失败: {e}")
@@ -382,7 +382,7 @@ class ProjectManager:
             with open(clips_file, 'w', encoding='utf-8') as f:
                 json.dump(clips_data, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"切片 {clip_index} 已保存到项目 {project_id}")
+            logger.info(f"Saved clip {clip_index} to project {project_id}")
             
         except Exception as e:
             raise FileIOError(f"保存切片数据失败: {e}")
@@ -450,7 +450,7 @@ class ProjectManager:
             with open(collections_file, 'w', encoding='utf-8') as f:
                 json.dump(collections_data, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"合集已保存到项目 {project_id}")
+            logger.info(f"Saved collections to project {project_id}")
             
         except Exception as e:
             raise FileIOError(f"保存合集数据失败: {e}")
@@ -500,7 +500,7 @@ class ProjectManager:
                     metadata = self.get_project_metadata(project_dir.name)
                     projects.append(metadata)
                 except Exception as e:
-                    logger.warning(f"读取项目 {project_dir.name} 元数据失败: {e}")
+                    logger.warning(f"Failed to read metadata for project {project_dir.name}: {e}")
         
         # 按创建时间排序
         projects.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -517,7 +517,7 @@ class ProjectManager:
             是否删除成功
         """
         if not self.validate_project_exists(project_id):
-            logger.warning(f"项目不存在: {project_id}")
+            logger.warning(f"Project not found: {project_id}")
             return False
         
         paths = self.get_project_paths(project_id)
@@ -525,10 +525,10 @@ class ProjectManager:
         
         try:
             shutil.rmtree(project_base)
-            logger.info(f"项目已删除: {project_id}")
+            logger.info(f"Project deleted: {project_id}")
             return True
         except Exception as e:
-            logger.error(f"删除项目失败: {e}")
+            logger.error(f"Failed to delete project: {e}")
             return False
     
     def get_project_summary(self, project_id: str) -> Dict[str, Any]:

@@ -502,5 +502,5 @@ async def list_available_models(
         return apply(live)
     except Exception as exc:  # noqa: BLE001
         result.error = sanitize_exception_text(exc)
-        logger.info("拉取 %s 模型列表失败: %s", key, result.error)
+        logger.info("Failed to fetch model list for %s: %s", key, result.error)
         return result

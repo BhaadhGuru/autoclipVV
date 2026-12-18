@@ -41,14 +41,14 @@ class AsyncTaskManager:
         async def safe_wrapper():
             """安全包装器，捕获所有异常"""
             try:
-                logger.info(f"开始执行任务: {task_id}")
+                logger.info(f"Starting task execution: {task_id}")
                 result = await coro(*args, **kwargs)
                 self.task_results[task_id] = {
                     "status": "completed",
                     "result": result,
                     "completed_at": datetime.now().isoformat()
                 }
-                logger.info(f"任务完成: {task_id}")
+                logger.info(f"Task completed: {task_id}")
                 return result
                 
             except Exception as e:
@@ -60,8 +60,8 @@ class AsyncTaskManager:
                     "failed_at": datetime.now().isoformat()
                 }
                 self.task_results[task_id] = error_info
-                logger.error(f"任务失败: {task_id}, 错误: {e}")
-                logger.error(f"错误详情: {traceback.format_exc()}")
+                logger.error(f"Task failed: {task_id}, error: {e}")
+                logger.error(f"Error details: {traceback.format_exc()}")
                 
                 # 不重新抛出异常，防止影响主事件循环
                 return error_info
@@ -79,7 +79,7 @@ class AsyncTaskManager:
         """清理完成的任务"""
         if task_id in self.running_tasks:
             del self.running_tasks[task_id]
-        logger.debug(f"任务已清理: {task_id}")
+        logger.debug(f"Task cleaned up: {task_id}")
     
     def get_task_status(self, task_id: str) -> Optional[Dict[str, Any]]:
         """获取任务状态"""
@@ -100,7 +100,7 @@ class AsyncTaskManager:
         if task_id in self.running_tasks:
             task = self.running_tasks[task_id]
             task.cancel()
-            logger.info(f"任务已取消: {task_id}")
+            logger.info(f"Task cancelled: {task_id}")
             return True
         return False
     

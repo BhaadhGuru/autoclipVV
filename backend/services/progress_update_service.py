@@ -48,17 +48,17 @@ class ProgressUpdateService:
                         'updated_at': datetime.utcnow()
                     }
                     
-                    logger.info(f"任务 {task_id} 进度更新: {progress}% - {current_step}")
+                    logger.info(f"Task {task_id} progress update: {progress}% - {current_step}")
                     
                     # 通过WebSocket发送进度更新
                     await self.broadcast_progress_update(task)
                 else:
-                    logger.warning(f"任务 {task_id} 不存在")
+                    logger.warning(f"Task {task_id} does not exist")
             finally:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"更新任务进度失败: {e}")
+            logger.error(f"Failed to update task progress: {e}")
     
     async def broadcast_progress_update(self, task: Task):
         """广播进度更新到前端"""
@@ -76,10 +76,10 @@ class ProgressUpdateService:
             
             # 发送到所有连接的客户端
             await websocket_manager.broadcast(progress_message)
-            logger.debug(f"进度更新已广播: {progress_message}")
+            logger.debug(f"Progress update broadcast: {progress_message}")
             
         except Exception as e:
-            logger.error(f"广播进度更新失败: {e}")
+            logger.error(f"Failed to broadcast progress update: {e}")
     
     async def start_progress_monitoring(self, task_id: str):
         """开始监控任务进度"""
@@ -102,7 +102,7 @@ class ProgressUpdateService:
                         'updated_at': datetime.utcnow()
                     }
                     
-                    logger.info(f"开始监控任务进度: {task_id}")
+                    logger.info(f"Started monitoring progress for task: {task_id}")
                     
                     # 发送任务开始通知
                     await self.broadcast_progress_update(task)
@@ -111,7 +111,7 @@ class ProgressUpdateService:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"开始进度监控失败: {e}")
+            logger.error(f"Failed to start progress monitoring: {e}")
     
     async def complete_task(self, task_id: str, result: Dict[str, Any] = None, error: str = None):
         """完成任务"""
@@ -136,7 +136,7 @@ class ProgressUpdateService:
                     if task_id in self.active_tasks:
                         del self.active_tasks[task_id]
                     
-                    logger.info(f"任务完成: {task_id}, 状态: {task.status}")
+                    logger.info(f"Task completed: {task_id}, status: {task.status}")
                     
                     # 发送任务完成通知
                     await self.broadcast_progress_update(task)
@@ -145,7 +145,7 @@ class ProgressUpdateService:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"完成任务失败: {e}")
+            logger.error(f"Failed to complete task: {e}")
     
     def get_task_progress(self, task_id: str) -> Optional[Dict[str, Any]]:
         """获取任务进度"""

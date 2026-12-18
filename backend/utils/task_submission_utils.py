@@ -23,10 +23,10 @@ def _log_queue_depth(queue: str) -> Optional[int]:
         redis_url = os.getenv('REDIS_URL') or str(celery_app.conf.broker_url)
         client = redis.Redis.from_url(redis_url, socket_connect_timeout=2, socket_timeout=2)
         depth = client.llen(queue)
-        logger.info(f"Redis 队列 {queue} 深度: {depth}")
+        logger.info(f"Redis queue {queue} depth: {depth}")
         return depth
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"读取 Redis 队列 {queue} 深度失败（仅诊断，不影响任务）: {e}")
+        logger.warning(f"Failed to read Redis queue {queue} depth (diagnostic only): {e}")
         return None
 
 
@@ -51,12 +51,12 @@ def _run_pipeline_locally(project_id: str, input_video_path: str, input_srt_path
                 args=[project_id, input_video_path, input_srt_path],
                 task_id=task_id,
             )
-            logger.info(f"桌面模式本地流水线执行结束: {project_id}, task_id={task_id}")
+            logger.info(f"Desktop mode local pipeline execution finished: {project_id}, task_id={task_id}")
         except Exception as e:  # noqa: BLE001
-            logger.error(f"桌面模式本地流水线执行失败: {project_id}, 错误: {e}", exc_info=True)
+            logger.error(f"Desktop mode local pipeline execution failed: {project_id}, error: {e}", exc_info=True)
 
     threading.Thread(target=run, name=f"pipeline-{project_id[:8]}", daemon=True).start()
-    logger.info(f"桌面模式：已在本地后台线程启动视频流水线 {project_id}, task_id={task_id}")
+    logger.info(f"Desktop mode: started local video pipeline thread for {project_id}, task_id={task_id}")
     return {
         'success': True,
         'task_id': task_id,
@@ -82,18 +82,18 @@ def submit_video_pipeline_task(project_id: str, input_video_path: str, input_srt
         return _run_pipeline_locally(project_id, input_video_path, input_srt_path)
 
     try:
-        logger.info(f"提交视频流水线任务: {project_id}")
+        logger.info(f"Submitting video pipeline task: {project_id}")
         
         # 直接使用celery_app提交任务
-        logger.info(f"准备提交任务到队列...")
-        logger.info(f"任务名称: backend.tasks.processing.process_video_pipeline")
-        logger.info(f"任务参数: {[project_id, input_video_path, input_srt_path]}")
+        logger.info("Preparing to enqueue task...")
+        logger.info("Task name: backend.tasks.processing.process_video_pipeline")
+        logger.info(f"Task args: {[project_id, input_video_path, input_srt_path]}")
         
         celery_task = celery_app.send_task(
             'backend.tasks.processing.process_video_pipeline',
             args=[project_id, input_video_path, input_srt_path]
         )
-        logger.info(f"视频流水线任务已提交: {celery_task.id}")
+        logger.info(f"Video pipeline task submitted: {celery_task.id}")
 
         # 队列深度只用于诊断。它必须走 REDIS_URL（docker-compose 里 Redis 不在 localhost），
         # 且不能影响已经提交成功的任务。
@@ -107,7 +107,7 @@ def submit_video_pipeline_task(project_id: str, input_video_path: str, input_srt
         }
         
     except Exception as e:
-        logger.error(f"提交视频流水线任务失败: {project_id}, 错误: {e}")
+        logger.error(f"Failed to submit video pipeline task: {project_id}, error: {e}")
         return {
             'success': False,
             'error': str(e),
@@ -127,7 +127,7 @@ def submit_single_step_task(project_id: str, step: str, config: Dict[str, Any]) 
         任务提交结果
     """
     try:
-        logger.info(f"提交单个步骤任务: {project_id}, {step}")
+        logger.info(f"Submitting single-step task: {project_id}, {step}")
         
         # 直接使用celery_app提交任务
         celery_task = celery_app.send_task(
@@ -135,7 +135,7 @@ def submit_single_step_task(project_id: str, step: str, config: Dict[str, Any]) 
             args=[project_id, step, config]
         )
         
-        logger.info(f"单个步骤任务已提交: {celery_task.id}")
+        logger.info(f"Single-step task submitted: {celery_task.id}")
         
         return {
             'success': True,
@@ -146,7 +146,7 @@ def submit_single_step_task(project_id: str, step: str, config: Dict[str, Any]) 
         }
         
     except Exception as e:
-        logger.error(f"提交单个步骤任务失败: {project_id}, {step}, 错误: {e}")
+        logger.error(f"Failed to submit single-step task: {project_id}, {step}, error: {e}")
         return {
             'success': False,
             'error': str(e),

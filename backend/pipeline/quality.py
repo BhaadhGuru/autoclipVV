@@ -189,7 +189,7 @@ def load_profile(metadata_dir: Path) -> Optional[DurationProfile]:
         d["topics_hint"] = tuple(d["topics_hint"])
         return DurationProfile(**d)
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"读取 {PROFILE_FILE} 失败: {e}")
+        logger.warning(f"Failed to read {PROFILE_FILE}: {e}")
         return None
 
 
@@ -222,7 +222,7 @@ def load_srt_chunks(metadata_dir: Path) -> List[Dict[str, Any]]:
                 raise ValueError("invalid chunk manifest")
             files = [chunks_dir / name for name in names]
         except (ValueError, OSError) as error:
-            logger.warning("读取当前字幕块清单失败: %s", error)
+            logger.warning("Failed to read current subtitle chunk manifest: %s", error)
             return []
     else:
         files = sorted(chunks_dir.glob("chunk_*.json"), key=lambda p: int(p.stem.split("_")[1]) if p.stem.split("_")[1].isdigit() else 0)
@@ -230,7 +230,7 @@ def load_srt_chunks(metadata_dir: Path) -> List[Dict[str, Any]]:
         try:
             entries.extend(json.loads(f.read_text(encoding="utf-8")))
         except Exception as e:  # noqa: BLE001
-            logger.warning(f"读取 {f} 失败: {e}")
+            logger.warning(f"Failed to read {f}: {e}")
     return entries
 
 
