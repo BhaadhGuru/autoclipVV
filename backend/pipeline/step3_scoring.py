@@ -32,13 +32,15 @@ def resolve_min_score_threshold() -> float:
             value = float(value)
             if 0.0 < value <= 1.0:
                 return value
-            logger.warning(f"设置页的最低评分阈值 {value} 不在 (0, 1]，使用默认 {MIN_SCORE_THRESHOLD}")
+            logger.warning(f"Settings min_score_threshold {value} is outside (0, 1]; using default {MIN_SCORE_THRESHOLD}")
     except Exception as e:  # noqa: BLE001
-        logger.debug("读取设置页评分阈值失败，使用默认值: %s message_length=%s", type(e).__name__, len(str(e)))
+        logger.debug("Failed to read score threshold from settings; using default: %s message_length=%s", type(e).__name__, len(str(e)))
     return float(MIN_SCORE_THRESHOLD)
 
 class ClipScorer:
     """内容评分器"""
+
+    output_language: str = "zh"
     
     def __init__(self, prompt_files: Dict = None, metadata_dir: Path = None,
                  scoring_backend: Optional[ScoringBackend] = None,
@@ -49,9 +51,13 @@ class ClipScorer:
         self.output_language = resolve_output_language(output_language, fallback="zh")
 
         # 加载提示词
-        if prompt_files is None and not is_zh(self.output_language):
-            from .prompts_en import scoring_prompt as _scoring_prompt_en
-            self.recommendation_prompt = _scoring_prompt_en(self.output_language)
+        if not is_zh(self.output_language):
+            from .prompts_en import load_localized_prompt
+            self.recommendation_prompt = load_localized_prompt(
+                "recommendation",
+                output_language=self.output_language,
+                prompt_files=prompt_files,
+            )
         else:
             prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
             with open(prompt_files_to_use['recommendation'], 'r', encoding='utf-8') as f:
@@ -71,10 +77,10 @@ class ClipScorer:
         为切片评分 (新版：按块批量处理，并使用LLM进行综合评估)
         """
         if not timeline_data:
-            logger.warning("时间线数据为空，无法评分")
+            logger.warning("Timeline data is empty; skipping scoring")
             return []
             
-        logger.info(f"开始为 {len(timeline_data)} 个切片进行批量评分...")
+        logger.info(f"Starting batch scoring for {len(timeline_data)} clips...")
         
         # 1. 按 chunk_index 对所有 timeline 数据进行分组
         timeline_by_chunk = defaultdict(list)
@@ -83,21 +89,21 @@ class ClipScorer:
             if chunk_index is not None:
                 timeline_by_chunk[chunk_index].append(item)
             else:
-                logger.warning("  > 话题缺少 chunk_index，将被跳过 outline_length=%s", len(str(item.get('outline', ''))))
+                logger.warning("  > Topic missing chunk_index; skipping outline_length=%s", len(str(item.get('outline', ''))))
         
         all_scored_clips = []
         # 2. 每个块独立评分（并行，结果按块顺序）
         @chunk_failure_context("step3_scoring")
         def score_chunk(item):
             chunk_index, chunk_items = item
-            logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_items)} 个话题...")
+            logger.info(f"Processing chunk {chunk_index} with {len(chunk_items)} topics...")
             try:
                 scored_chunk_items = self._get_llm_evaluation(chunk_items)
                 if not scored_chunk_items:
-                    logger.warning(f"块 {chunk_index} 的LLM评估返回为空，跳过。")
+                    logger.warning(f"Chunk {chunk_index} LLM evaluation returned empty; skipping.")
                 return scored_chunk_items or []
             except Exception as e:
-                logger.error("评分块处理失败: %s message_length=%s", type(e).__name__, len(str(e)))
+                logger.error("Failed to process scoring chunk: %s message_length=%s", type(e).__name__, len(str(e)))
                 return []
 
         from .concurrency import map_chunks
@@ -108,13 +114,13 @@ class ClipScorer:
         if all_scored_clips:
             all_scored_clips.sort(key=lambda x: x.get('final_score', 0), reverse=True)
             # 保持Step 2分配的固定ID，不再重新分配
-            logger.info("按评分排序完成，保持原有固定ID不变")
+            logger.info("Sorted by score while keeping fixed IDs unchanged")
             
             # 最终按ID排序，确保时间顺序的一致性
             all_scored_clips.sort(key=lambda x: int(x.get('id', 0)))
-            logger.info("按ID排序完成，保持时间顺序")
+            logger.info("Sorted by ID to preserve chronological order")
                 
-        logger.info("所有切片评分完成")
+        logger.info("All clips scored")
         return all_scored_clips
     
     def _excerpt(self, clip: Dict) -> str:
@@ -148,11 +154,11 @@ class ClipScorer:
             parsed_list = self.scoring_backend.score(input_for_llm)
             source = "llm" if isinstance(self.scoring_backend, LLMScoringBackend) else "backend"
             scored, stats = align_scores(clips, parsed_list, score_source=source)
-            logger.info(f"  > 评分对齐: 命中 {stats['matched']}，兜底 {stats['fallback']}")
+            logger.info(f"  > Score alignment: matched={stats['matched']}, fallback={stats['fallback']}")
             return scored
 
         except Exception as e:
-            logger.error("LLM批量评估失败: %s message_length=%s", type(e).__name__, len(str(e)))
+            logger.error("LLM batch evaluation failed: %s message_length=%s", type(e).__name__, len(str(e)))
             scored, _ = align_scores(clips, [])
             return scored
 
@@ -160,7 +166,7 @@ class ClipScorer:
         """保存评分结果"""
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(scored_clips, f, ensure_ascii=False, indent=2)
-        logger.info("评分结果已保存 count=%s", len(scored_clips))
+        logger.info("Scoring results saved count=%s", len(scored_clips))
 
 def run_step3_scoring(timeline_path: Path, metadata_dir: Path = None, output_path: Optional[Path] = None, prompt_files: Dict = None,
                       scoring_backend: Optional[ScoringBackend] = None,
@@ -194,8 +200,8 @@ def run_step3_scoring(timeline_path: Path, metadata_dir: Path = None, output_pat
     select_info["threshold"] = threshold
     save_report({"step3": select_info}, metadata_dir)
     logger.info(
-        f"评分筛选: 候选 {select_info['candidates']} → 保留 {select_info['selected']}"
-        f"（阈值 {threshold}，兜底补齐 {select_info['fallback_selected']}）"
+        f"Score filtering: candidates={select_info['candidates']} -> kept={select_info['selected']} "
+        f"(threshold={threshold}, fallback_added={select_info['fallback_selected']})"
     )
 
     all_scored_path = metadata_dir / "step3_all_scored.json"

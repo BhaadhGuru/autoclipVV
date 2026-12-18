@@ -41,7 +41,7 @@ class VideoEditor:
             编辑结果信息
         """
         try:
-            logger.info(f"开始基于字幕删除编辑视频: {video_path}")
+            logger.info(f"Starting subtitle-deletion video edit: {video_path}")
             
             # 生成编辑后的时间轴
             timeline = self.subtitle_processor.generate_edited_video_timeline(
@@ -49,7 +49,7 @@ class VideoEditor:
             )
             
             if not timeline:
-                logger.warning("没有保留的时间段，无法生成视频")
+                logger.warning("No retained segments; cannot generate video")
                 return {
                     'success': False,
                     'error': '没有保留的时间段'
@@ -79,8 +79,8 @@ class VideoEditor:
                     'deletedSegments': deleted_segments
                 }
                 
-                logger.info(f"视频编辑完成: 删除时长 {total_deleted_duration:.2f}秒，"
-                          f"最终时长 {final_duration:.2f}秒")
+                logger.info(f"Video edit complete: removed {total_deleted_duration:.2f}s, "
+                          f"final duration {final_duration:.2f}s")
                 return result
             else:
                 return {
@@ -89,7 +89,7 @@ class VideoEditor:
                 }
                 
         except Exception as e:
-            logger.error(f"视频编辑失败: {e}")
+            logger.error(f"Video edit failed: {e}")
             return {
                 'success': False,
                 'error': str(e)
@@ -148,7 +148,7 @@ class VideoEditor:
                 )
                 
         except Exception as e:
-            logger.error(f"拼接视频片段失败: {e}")
+            logger.error(f"Failed to concatenate video clips: {e}")
             return False
     
     def _extract_single_segment(self, video_path: Path, 
@@ -185,14 +185,14 @@ class VideoEditor:
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
             
             if result.returncode == 0:
-                logger.info(f"成功提取视频片段: {start_time:.2f}s - {end_time:.2f}s")
+                logger.info(f"Extracted video segment: {start_time:.2f}s - {end_time:.2f}s")
                 return True
             else:
-                logger.error(f"提取视频片段失败: {result.stderr}")
+                logger.error(f"Failed to extract video segment: {result.stderr}")
                 return False
                 
         except Exception as e:
-            logger.error(f"提取视频片段异常: {e}")
+            logger.error(f"Exception extracting video segment: {e}")
             return False
     
     def _concatenate_multiple_segments(self, video_path: Path, 
@@ -227,7 +227,7 @@ class VideoEditor:
                     if success:
                         segment_files.append(segment_file)
                     else:
-                        logger.error(f"提取片段 {i} 失败")
+                        logger.error(f"Failed to extract segment {i}")
                         return False
                 
                 # 创建文件列表
@@ -251,14 +251,14 @@ class VideoEditor:
                 result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
                 
                 if result.returncode == 0:
-                    logger.info(f"成功拼接 {len(segment_files)} 个视频片段")
+                    logger.info(f"Concatenated {len(segment_files)} video segments")
                     return True
                 else:
-                    logger.error(f"拼接视频片段失败: {result.stderr}")
+                    logger.error(f"Failed to concatenate video segments: {result.stderr}")
                     return False
                     
         except Exception as e:
-            logger.error(f"拼接多个视频片段异常: {e}")
+            logger.error(f"Exception concatenating video segments: {e}")
             return False
     
     def _get_video_duration(self, video_path: Path) -> float:
@@ -287,11 +287,11 @@ class VideoEditor:
                 duration = float(result.stdout.strip())
                 return duration
             else:
-                logger.warning(f"获取视频时长失败: {result.stderr}")
+                logger.warning(f"Failed to get video duration: {result.stderr}")
                 return 0.0
                 
         except Exception as e:
-            logger.error(f"获取视频时长异常: {e}")
+            logger.error(f"Exception getting video duration: {e}")
             return 0.0
     
     def create_preview_clips(self, video_path: Path, 
@@ -330,11 +330,11 @@ class VideoEditor:
                     if success:
                         preview_files.append(preview_file)
             
-            logger.info(f"创建了 {len(preview_files)} 个预览片段")
+            logger.info(f"Created {len(preview_files)} preview clips")
             return preview_files
             
         except Exception as e:
-            logger.error(f"创建预览片段失败: {e}")
+            logger.error(f"Failed to create preview clips: {e}")
             return []
     
     def validate_edit_operations(self, subtitle_data: List[Dict], 
@@ -388,7 +388,7 @@ class VideoEditor:
             }
             
         except Exception as e:
-            logger.error(f"验证编辑操作失败: {e}")
+            logger.error(f"Failed to validate edit operation: {e}")
             return {
                 'valid': False,
                 'error': str(e)

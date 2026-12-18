@@ -66,10 +66,10 @@ class WebSocketGatewayService:
             # 启动监听循环
             self.listen_task = asyncio.create_task(self._listen_loop())
             
-            logger.info("WebSocket网关服务已启动")
+            logger.info("WebSocket gateway service started")
             
         except Exception as e:
-            logger.error(f"启动WebSocket网关服务失败: {e}")
+            logger.error(f"Failed to start WebSocket gateway service: {e}")
             self.is_running = False
     
     async def stop(self):
@@ -92,7 +92,7 @@ class WebSocketGatewayService:
         # 停止快照服务
         await snapshot_service.disconnect()
         
-        logger.info("WebSocket网关服务已停止")
+        logger.info("WebSocket gateway service stopped")
     
     async def sync_user_subscriptions(self, user_id: str, channels: Set[str]) -> Dict[str, int]:
         """
@@ -126,7 +126,7 @@ class WebSocketGatewayService:
                     # 立即回放快照
                     await self._replay_snapshot(user_id, channel)
                 except Exception as e:
-                    logger.error(f"订阅频道失败 {channel}: {e}")
+                    logger.error(f"Failed to subscribe channel {channel}: {e}")
             
             # 5) 处理移除订阅
             for channel in to_remove:
@@ -134,16 +134,16 @@ class WebSocketGatewayService:
                     await self._unsubscribe_from_channel(channel)
                     current.discard(channel)  # 本地集合立即删除
                 except Exception as e:
-                    logger.error(f"取消订阅频道失败 {channel}: {e}")
+                    logger.error(f"Failed to unsubscribe channel {channel}: {e}")
             
             # 6) 更新用户订阅记录（使用规范化后的集合）
             self.user_subscriptions[user_id] = current
             
             # 7) 日志降噪：只有变化时才INFO
             if added or removed:
-                logger.info(f"订阅集同步完成: 用户 {user_id}, 新增 {added}, 移除 {removed}, 未变 {same}")
+                logger.info(f"Subscription sync complete: user={user_id}, added={added}, removed={removed}, unchanged={same}")
             else:
-                logger.debug(f"订阅集同步完成(无变更): 用户 {user_id}, 未变 {same}")
+                logger.debug(f"Subscription sync complete (no changes): user={user_id}, unchanged={same}")
             
             return {
                 "added": added,
@@ -156,7 +156,7 @@ class WebSocketGatewayService:
         if channel not in self.channels_ref:
             self.channels_ref[channel] = 0
             await self.pubsub.subscribe(channel)
-            logger.debug(f"已订阅频道: {channel}")
+            logger.debug(f"Subscribed channel: {channel}")
         
         self.channels_ref[channel] += 1
     
@@ -167,7 +167,7 @@ class WebSocketGatewayService:
             if self.channels_ref[channel] <= 0:
                 await self.pubsub.unsubscribe(channel)
                 del self.channels_ref[channel]
-                logger.debug(f"已取消订阅频道: {channel}")
+                logger.debug(f"Unsubscribed channel: {channel}")
     
     async def _replay_snapshot(self, user_id: str, channel: str):
         """回放快照"""
@@ -180,9 +180,9 @@ class WebSocketGatewayService:
                 
                 # 发送给用户
                 await manager.send_personal_message(simple_msg, user_id)
-                logger.debug(f"快照已回放: {user_id} -> {channel}")
+                logger.debug(f"Snapshot replayed: {user_id} -> {channel}")
         except Exception as e:
-            logger.error(f"回放快照失败: {e}")
+            logger.error(f"Failed to replay snapshot: {e}")
     
     async def subscribe_user_to_task(self, user_id: str, task_id: str) -> bool:
         """用户订阅特定任务的进度"""
@@ -200,9 +200,9 @@ class WebSocketGatewayService:
             # 创建发送器函数 - 使用用户ID作为标识
             async def sender(data: str):
                 try:
-                    logger.debug(f"发送器收到数据: {data}")
+                    logger.debug(f"Emitter received data: {data}")
                     message_data = json.loads(data)
-                    logger.debug(f"解析后的消息: {message_data}")
+                    logger.debug(f"Parsed message: {message_data}")
                     
                     # 构建WebSocket消息
                     ws_message = {
@@ -221,9 +221,9 @@ class WebSocketGatewayService:
                     }
                     
                     await manager.send_personal_message(ws_message, user_id)
-                    logger.debug(f"消息已发送给用户 {user_id}")
+                    logger.debug(f"Message sent to user {user_id}")
                 except Exception as e:
-                    logger.error(f"发送消息给用户 {user_id} 失败: {e}")
+                    logger.error(f"Failed to send message to user {user_id}: {e}")
             
             # 为发送器添加标识，便于后续匹配
             sender._user_id = user_id
@@ -251,15 +251,15 @@ class WebSocketGatewayService:
                         "snapshot": True  # 标记为快照消息
                     }
                     await manager.send_personal_message(snapshot_message, user_id)
-                    logger.debug(f"已发送任务 {task_id} 的快照给用户 {user_id}")
+                    logger.debug(f"Sent task {task_id} snapshot to user {user_id}")
             except Exception as e:
-                logger.error(f"发送任务快照失败: {e}")
+                logger.error(f"Failed to send task snapshot: {e}")
             
-            logger.debug(f"用户 {user_id} 已订阅任务 {task_id}")
+            logger.debug(f"User {user_id} subscribed to task {task_id}")
             return True
             
         except Exception as e:
-            logger.error(f"用户订阅任务失败: {e}")
+            logger.error(f"Failed to subscribe user to task: {e}")
             return False
     
     async def unsubscribe_user_from_task(self, user_id: str, task_id: str) -> bool:
@@ -272,7 +272,7 @@ class WebSocketGatewayService:
                 try:
                     await manager.send_personal_message(json.loads(data), user_id)
                 except Exception as e:
-                    logger.error(f"发送消息给用户 {user_id} 失败: {e}")
+                    logger.error(f"Failed to send message to user {user_id}: {e}")
             
             # 取消订阅频道
             await self._unsubscribe_channel(channel, sender)
@@ -285,11 +285,11 @@ class WebSocketGatewayService:
                 "timestamp": datetime.utcnow().isoformat()
             }, user_id)
             
-            logger.debug(f"用户 {user_id} 已取消订阅任务 {task_id}")
+            logger.debug(f"User {user_id} unsubscribed from task {task_id}")
             return True
             
         except Exception as e:
-            logger.error(f"用户取消订阅任务失败: {e}")
+            logger.error(f"Failed to unsubscribe user from task: {e}")
             return False
     
     async def unsubscribe_user_from_all_tasks(self, user_id: str):
@@ -299,7 +299,7 @@ class WebSocketGatewayService:
             for task_id in task_ids:
                 await self.unsubscribe_user_from_task(user_id, task_id)
             del self.user_subscriptions[user_id]
-            logger.info(f"用户 {user_id} 已取消所有任务订阅")
+            logger.info(f"User {user_id} unsubscribed from all tasks")
 
     async def subscribe_user_to_many_tasks(self, user_id: str, task_ids: list[str]) -> dict:
         """批量订阅多个任务 - 幂等操作"""
@@ -309,16 +309,16 @@ class WebSocketGatewayService:
             # 检查是否已经订阅
             if user_id in self.user_subscriptions and task_id in self.user_subscriptions[user_id]:
                 results["already_subscribed"].append(task_id)
-                logger.debug(f"用户 {user_id} 已订阅任务 {task_id}，跳过")
+                logger.debug(f"User {user_id} already subscribed to task {task_id}; skipping")
                 continue
             
             # 执行订阅
             if await self.subscribe_user_to_task(user_id, task_id):
                 results["added"].append(task_id)
             else:
-                logger.error(f"用户 {user_id} 订阅任务 {task_id} 失败")
+                logger.error(f"Failed to subscribe user {user_id} to task {task_id}")
         
-        logger.info(f"批量订阅完成: 用户 {user_id}, 新增 {len(results['added'])}, 已存在 {len(results['already_subscribed'])}")
+        logger.info(f"Batch subscribe complete: user={user_id}, added={len(results['added'])}, existing={len(results['already_subscribed'])}")
         return results
 
     async def unsubscribe_user_from_many_tasks(self, user_id: str, task_ids: list[str]) -> dict:
@@ -329,16 +329,16 @@ class WebSocketGatewayService:
             # 检查是否已订阅
             if user_id not in self.user_subscriptions or task_id not in self.user_subscriptions[user_id]:
                 results["not_subscribed"].append(task_id)
-                logger.debug(f"用户 {user_id} 未订阅任务 {task_id}，跳过")
+                logger.debug(f"User {user_id} not subscribed to task {task_id}; skipping")
                 continue
             
             # 执行取消订阅
             if await self.unsubscribe_user_from_task(user_id, task_id):
                 results["removed"].append(task_id)
             else:
-                logger.error(f"用户 {user_id} 取消订阅任务 {task_id} 失败")
+                logger.error(f"Failed to unsubscribe user {user_id} from task {task_id}")
         
-        logger.info(f"批量取消订阅完成: 用户 {user_id}, 移除 {len(results['removed'])}, 未订阅 {len(results['not_subscribed'])}")
+        logger.info(f"Batch unsubscribe complete: user={user_id}, removed={len(results['removed'])}, not_subscribed={len(results['not_subscribed'])}")
         return results
 
     async def sync_user_subscriptions(self, user_id: str, desired_task_ids: list[str]) -> dict:
@@ -368,9 +368,9 @@ class WebSocketGatewayService:
         
         # 只在有实际变化时才记录INFO日志，避免噪音
         if len(results['added']) > 0 or len(results['removed']) > 0:
-            logger.info(f"订阅集同步完成: 用户 {user_id}, 新增 {len(results['added'])}, 移除 {len(results['removed'])}, 未变 {len(results['unchanged'])}")
+            logger.info(f"Subscription sync complete: user={user_id}, added={len(results['added'])}, removed={len(results['removed'])}, unchanged={len(results['unchanged'])}")
         else:
-            logger.debug(f"订阅集同步完成: 用户 {user_id}, 新增 {len(results['added'])}, 移除 {len(results['removed'])}, 未变 {len(results['unchanged'])}")
+            logger.debug(f"Subscription sync complete: user={user_id}, added={len(results['added'])}, removed={len(results['removed'])}, unchanged={len(results['unchanged'])}")
         return results
     
     async def _subscribe_channel(self, channel: str, sender: Callable):
@@ -378,7 +378,7 @@ class WebSocketGatewayService:
         async with self.lock:
             # 检查是否已经订阅过这个频道
             if sender in self.router.get(channel, set()):
-                logger.debug(f"发送器已订阅频道 {channel}，跳过")
+                logger.debug(f"Emitter already subscribed to channel {channel}; skipping")
                 return
             
             need_sub = channel not in self.channels_ref
@@ -389,7 +389,7 @@ class WebSocketGatewayService:
                 await self.pubsub.subscribe(channel)
                 logger.info(f"[Redis] SUB {channel}; total={len(self.channels_ref)}")
             else:
-                logger.debug(f"[Redis] 频道 {channel} 已有订阅者，新增发送器")
+                logger.debug(f"[Redis] Channel {channel} already has subscribers; added emitter")
     
     async def _unsubscribe_channel(self, channel: str, sender: Callable):
         """取消订阅Redis频道"""
@@ -433,12 +433,12 @@ class WebSocketGatewayService:
                 try:
                     message_data = json.loads(data)
                 except json.JSONDecodeError as e:
-                    logger.error(f"解析消息失败: {e}, 数据: {data}")
+                    logger.error(f"Failed to parse message: {e}, data: {data}")
                     continue
                 
                 # 检查是否为进度消息
                 if not progress_adapter.is_progress_message(message_data):
-                    logger.debug(f"跳过非进度消息: {message_data.get('type', 'unknown')}")
+                    logger.debug(f"Skipping non-progress message: {message_data.get('type', 'unknown')}")
                     continue
                 
                 # 节流控制
@@ -452,7 +452,7 @@ class WebSocketGatewayService:
                         last_data["timestamp"], current_time,
                         self.throttle_interval
                     ):
-                        logger.debug(f"消息被节流: {channel} - {current_progress}%")
+                        logger.debug(f"Message throttled: {channel} - {current_progress}%")
                         continue
                 
                 # 更新节流记录
@@ -473,7 +473,7 @@ class WebSocketGatewayService:
                 
                 # 发送给所有订阅用户
                 if subscribed_users:
-                    logger.debug(f"转发简消息给 {len(subscribed_users)} 个用户: {channel} - {simple_msg}")
+                    logger.debug(f"Forwarded simple message to {len(subscribed_users)} users: {channel} - {simple_msg}")
                     
                     # 并发发送
                     send_tasks = []
@@ -485,12 +485,12 @@ class WebSocketGatewayService:
                     if send_tasks:
                         await asyncio.gather(*send_tasks, return_exceptions=True)
                 else:
-                    logger.debug(f"频道 {channel} 没有订阅用户")
+                    logger.debug(f"Channel {channel} has no subscribed users")
                 
                 backoff = 0.05  # 重置退避时间
                 
             except Exception as e:
-                logger.error(f"处理Redis消息失败: {e}")
+                logger.error(f"Failed to handle Redis message: {e}")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 1.0)  # 指数退避，最大1秒
     

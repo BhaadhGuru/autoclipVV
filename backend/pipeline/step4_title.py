@@ -17,6 +17,8 @@ logger = failure_logger(__name__)
 
 class TitleGenerator:
     """标题生成器"""
+
+    output_language: str = "zh"
     
     def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None,
                  output_language: Optional[str] = None):
@@ -26,9 +28,13 @@ class TitleGenerator:
         self.output_language = resolve_output_language(output_language, fallback="zh")
 
         # 加载提示词
-        if prompt_files is None and not is_zh(self.output_language):
-            from .prompts_en import title_prompt as _title_prompt_en
-            self.title_prompt = _title_prompt_en(self.output_language)
+        if not is_zh(self.output_language):
+            from .prompts_en import load_localized_prompt
+            self.title_prompt = load_localized_prompt(
+                "title",
+                output_language=self.output_language,
+                prompt_files=prompt_files,
+            )
         else:
             prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
             with open(prompt_files_to_use['title'], 'r', encoding='utf-8') as f:
@@ -47,7 +53,7 @@ class TitleGenerator:
         if not high_score_clips:
             return []
             
-        logger.info(f"开始为 {len(high_score_clips)} 个高分片段进行批量标题生成...")
+        logger.info(f"Starting batch title generation for {len(high_score_clips)} high-score clips...")
         
         self.llm_raw_output_dir.mkdir(parents=True, exist_ok=True)
         
@@ -60,10 +66,10 @@ class TitleGenerator:
         @chunk_failure_context("step4_title")
         def title_chunk(item):
             chunk_index, chunk_clips = item
-            logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_clips)} 个片段...")
+            logger.info(f"Processing chunk {chunk_index} with {len(chunk_clips)} clips...")
             
             try:
-                logger.info(f"  > 开始调用API生成标题...")
+                logger.info("  > Calling LLM API to generate titles...")
                 input_for_llm = [
                     {
                         "id": clip.get('id'),
@@ -80,13 +86,13 @@ class TitleGenerator:
                     llm_cache_path = self.llm_raw_output_dir / f"chunk_{chunk_index}.txt"
                     with open(llm_cache_path, 'w', encoding='utf-8') as f:
                         f.write(f"response_length={len(raw_response)}\n")
-                    logger.info("  > LLM响应 length=%s", len(raw_response))
+                    logger.info("  > LLM response length=%s", len(raw_response))
                     titles_map = self.llm_client.parse_json_response(raw_response)
                 else:
                     titles_map = {}
                 
                 if not isinstance(titles_map, dict):
-                    logger.warning("  > LLM返回的标题不是一个字典，跳过该块 response_length=%s", len(raw_response or ""))
+                    logger.warning("  > LLM title response is not a dict; skipping chunk response_length=%s", len(raw_response or ""))
                     # 即使失败，也把原始片段加回去，避免数据丢失
                     return chunk_clips
 
@@ -101,31 +107,31 @@ class TitleGenerator:
                             title = outline.get('title', '未知标题')
                         else:
                             title = str(outline)
-                        logger.info("  > 生成标题 outline_length=%s title_length=%s", len(title), len(generated_title))
+                        logger.info("  > Generated title outline_length=%s title_length=%s", len(title), len(generated_title))
                     else:
                         from backend.core.output_language import is_zh
                         default_prefix = "片段_" if is_zh(self.output_language) else "Clip_"
                         clip['generated_title'] = clip.get('outline', f"{default_prefix}{clip_id}")  # 使用outline作为fallback
-                        logger.warning("  > 未能找到或解析标题，使用原始outline")
+                        logger.warning("  > Failed to find or parse title; falling back to original outline")
                 
                 return chunk_clips
 
             except Exception as e:
-                logger.error("生成标题失败: %s message_length=%s", type(e).__name__, len(str(e)))
+                logger.error("Title generation failed: %s message_length=%s", type(e).__name__, len(str(e)))
                 # 即使出错，也添加原始数据以防丢失
                 return chunk_clips
 
         from .concurrency import map_chunks
         for chunk_clips in map_chunks(title_chunk, clips_by_chunk.items()):
             all_clips_with_titles.extend(chunk_clips)
-        logger.info("所有高分片段标题生成完成")
+        logger.info("Title generation completed for all high-score clips")
         return all_clips_with_titles
         
     def save_clips_with_titles(self, clips_with_titles: List[Dict], output_path: Path):
         """保存带标题的片段数据"""
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(clips_with_titles, f, ensure_ascii=False, indent=2)
-        logger.info("带标题的片段数据已保存 count=%s", len(clips_with_titles))
+        logger.info("Titled clips saved count=%s", len(clips_with_titles))
 
 def run_step4_title(high_score_clips_path: Path, output_path: Optional[Path] = None, metadata_dir: Optional[str] = None, prompt_files: Dict = None, output_language: Optional[str] = None) -> List[Dict]:
     """

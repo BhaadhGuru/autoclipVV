@@ -64,10 +64,10 @@ class ResourceLimiter:
         async with self.lock:
             if self.current_usage < self.max_concurrent:
                 self.current_usage += 1
-                logger.debug(f"任务 {task_id} 获取 {self.resource_name} 资源，当前使用: {self.current_usage}/{self.max_concurrent}")
+                logger.debug(f"Task {task_id} acquired {self.resource_name} resource, usage: {self.current_usage}/{self.max_concurrent}")
                 return True
             else:
-                logger.debug(f"任务 {task_id} 等待 {self.resource_name} 资源")
+                logger.debug(f"Task {task_id} waiting for {self.resource_name} resource")
                 await self.waiting_queue.put(task_id)
                 return False
     
@@ -77,12 +77,12 @@ class ResourceLimiter:
         async with self.lock:
             if self.current_usage > 0:
                 self.current_usage -= 1
-                logger.debug(f"任务 {task_id} 释放 {self.resource_name} 资源，当前使用: {self.current_usage}/{self.max_concurrent}")
+                logger.debug(f"Task {task_id} released {self.resource_name} resource, usage: {self.current_usage}/{self.max_concurrent}")
                 
                 # 如果有等待的任务，通知下一个
                 if not self.waiting_queue.empty():
                     next_task_id = await self.waiting_queue.get()
-                    logger.debug(f"通知等待任务 {next_task_id} 可以获取 {self.resource_name} 资源")
+                    logger.debug(f"Notified waiting task {next_task_id} that {self.resource_name} resource is available")
     
     def get_status(self) -> Dict[str, Any]:
         """获取资源状态"""
@@ -131,7 +131,7 @@ class ConcurrencyManager:
         """添加资源限制器"""
         
         self.resource_limiters[resource_name] = ResourceLimiter(max_concurrent, resource_name)
-        logger.info(f"添加资源限制器: {resource_name}, 最大并发: {max_concurrent}")
+        logger.info(f"Added resource limiter: {resource_name}, max_concurrent: {max_concurrent}")
     
     def _generate_task_id(self) -> str:
         """生成任务ID"""
@@ -166,7 +166,7 @@ class ConcurrencyManager:
         # 创建并启动任务
         asyncio.create_task(self._execute_task(task_id, coro, required_resources or [], *args, **kwargs))
         
-        logger.info(f"提交任务: {task_id}, 名称: {name}, 优先级: {priority.value}")
+        logger.info(f"Submitted task: {task_id}, name: {name}, priority: {priority.value}")
         
         return task_id
     
@@ -214,7 +214,7 @@ class ConcurrencyManager:
             task_info.completed_at = datetime.now()
             task_info.result = result
             
-            logger.info(f"任务完成: {task_id}, 耗时: {(task_info.completed_at - task_info.started_at).total_seconds():.2f}秒")
+            logger.info(f"Task completed: {task_id}, duration: {(task_info.completed_at - task_info.started_at).total_seconds():.2f}s")
             
         except Exception as e:
             # 任务失败
@@ -222,7 +222,7 @@ class ConcurrencyManager:
             task_info.completed_at = datetime.now()
             task_info.error = str(e)
             
-            logger.error(f"任务失败: {task_id}, 错误: {e}")
+            logger.error(f"Task failed: {task_id}, error: {e}")
         
         finally:
             # 释放资源
@@ -269,7 +269,7 @@ class ConcurrencyManager:
             self.task_history.append(task_info)
             del self.active_tasks[task_id]
         
-        logger.info(f"取消任务: {task_id}")
+        logger.info(f"Cancelled task: {task_id}")
         return True
     
     def get_task_status(self, task_id: str) -> Optional[Dict[str, Any]]:
@@ -367,7 +367,7 @@ class ConcurrencyManager:
             if task_info.created_at >= cutoff_time
         ]
         
-        logger.info(f"清理任务历史记录，保留最近 {max_age_hours} 小时的数据")
+        logger.info(f"Cleaning task history; retaining last {max_age_hours} hours")
 
 
 # 全局并发管理器实例

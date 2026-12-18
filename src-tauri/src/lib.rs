@@ -89,7 +89,7 @@ pub fn run() {
 
             // 设置系统托盘
             if let Err(e) = setup_system_tray(&app.handle()) {
-                eprintln!("设置系统托盘失败: {}", e);
+                eprintln!("Failed to set up system tray: {}", e);
             }
 
             // macOS: replace muda Predefined Quit (terminate:) with MenuItem id "quit"
@@ -124,11 +124,11 @@ pub fn run() {
             let backend_manager = app.state::<BackendManager>();
             match backend_manager.start(app.handle().clone()) {
                 Ok(_) => {
-                    println!("后端服务启动中");
+                    println!("Starting backend service");
                 }
                 Err(e) => {
-                    eprintln!("后端服务启动失败: {}", e);
-                    eprintln!("应用将继续运行，但某些功能可能不可用");
+                    eprintln!("Failed to start backend service: {}", e);
+                    eprintln!("Application will continue running, but some features may be unavailable");
                 }
             }
 

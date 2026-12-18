@@ -261,7 +261,7 @@ class SimplePipelineAdapter:
                     db.close()
             except Exception:  # noqa: BLE001
                 pass
-        logger.info(f"使用类别提示词: {category}")
+        logger.info(f"Using category prompts: {category}")
         return get_prompt_files(category)
         
     async def _generate_subtitle_automatically(self, video_path: str, metadata_dir: Path) -> Path:
@@ -282,7 +282,7 @@ class SimplePipelineAdapter:
         from backend.services.cloud_transcription import CloudTranscriptionError
         from backend.core.failure_codes import sentence
         try:
-            logger.info(f"开始为视频 {video_path} 自动生成字幕")
+            logger.info(f"Auto-generating subtitles for video {video_path}")
             
             # 更新进度
             from backend.services.simple_progress import emit_progress
@@ -294,10 +294,10 @@ class SimplePipelineAdapter:
                 
                 video_file_path = Path(video_path)
                 if not video_file_path.exists():
-                    logger.error(f"视频文件不存在: {video_path}")
+                    logger.error(f"Video file does not exist: {video_path}")
                     return None
                 
-                logger.info("尝试使用所选转写服务生成字幕")
+                logger.info("Attempting subtitle generation with selected transcription service")
                 output_path = metadata_dir / f"{video_file_path.stem}.srt"
                 from backend.utils.transcription_progress import reporting
                 window = _plan_source_window(self.project_id)
@@ -325,7 +325,7 @@ class SimplePipelineAdapter:
                         try:
                             temp_audio.unlink(missing_ok=True)
                         except OSError:
-                            logger.debug("跳过清理临时切分音频: %s", temp_audio)
+                            logger.debug("Skipping cleanup of temporary split audio: %s", temp_audio)
 
                 if srt_path and srt_path.exists():
                     if window:
@@ -336,7 +336,7 @@ class SimplePipelineAdapter:
                     from backend.services.cloud_transcription import last_asr_info
                     asr_info = last_asr_info()
                     logger.info(
-                        "转写生成字幕成功: %s (provider=%s model=%s route=%s)",
+                        "Transcription succeeded: %s (provider=%s model=%s route=%s)",
                         srt_path,
                         asr_info.get('asr_provider', ''),
                         asr_info.get('asr_model', ''),
@@ -344,7 +344,7 @@ class SimplePipelineAdapter:
                     )
                     emit_progress(self.project_id, "SUBTITLE", "AI字幕生成完成", subpercent=TRANSCRIBE_DONE_SUBPERCENT)
                     return srt_path
-                logger.warning("转写生成字幕失败")
+                logger.warning("Subtitle generation via transcription failed")
                     
             except (SpeechRecognitionError, CloudTranscriptionError, PipelineFailure,
                     ProjectDeleted, JobStopped, ServiceRestarted, JobDurationExceeded):
@@ -352,7 +352,7 @@ class SimplePipelineAdapter:
             except Exception as e:
                 raise PipelineFailure('SUBTITLE', sentence('subtitle_setup'), code='subtitle_setup') from e
             
-            logger.error("字幕生成失败")
+            logger.error("Subtitle generation failed")
             return None
             
         except (SpeechRecognitionError, CloudTranscriptionError, PipelineFailure,
@@ -445,7 +445,7 @@ class SimplePipelineAdapter:
         except ClipFinderError as error:
             # Only unusable model output may try a different analysis strategy.
             # Request, cancellation and budget errors must keep their original cause.
-            logger.warning("一次挑片不可用，改用分步分析: %s", error)
+            logger.warning("Single-pass clip finder unavailable; falling back to multi-step analysis: %s", error)
             return None
 
     async def process_project_sync(self, input_video_path: str, input_srt_path: str, clips_only: bool = False,
@@ -463,7 +463,7 @@ class SimplePipelineAdapter:
         Returns:
             处理结果
         """
-        logger.info(f"开始处理项目: {self.project_id}")
+        logger.info(f"Starting project processing: {self.project_id}")
         
         try:
             # 清除之前的进度数据
@@ -541,15 +541,15 @@ class SimplePipelineAdapter:
             
             reused_srt = Path(decision['srt_path']) if decision.get('srt_path') else srt_candidate
             if decision['skip_transcription'] and TextProcessor.has_usable_srt(reused_srt):
-                logger.info(f"R3: 复用现有SRT文件: {reused_srt}")
+                logger.info(f"R3: reusing existing SRT file: {reused_srt}")
                 srt_path = reused_srt
             elif input_srt_path and TextProcessor.has_usable_srt(Path(input_srt_path)) and not fresh:
-                logger.info(f"使用现有SRT文件: {input_srt_path}")
+                logger.info(f"Using existing SRT file: {input_srt_path}")
                 srt_path = Path(input_srt_path)
             else:
                 from backend.utils.speech_recognizer import SpeechRecognitionError
                 from backend.services.cloud_transcription import CloudTranscriptionError
-                logger.warning("没有SRT文件，尝试自动生成字幕")
+                logger.warning("No SRT file found; attempting auto-transcription")
                 try:
                     with llm_usage.timed("transcribe"):
                         srt_path = await self._generate_subtitle_automatically(input_video_path, metadata_dir)
@@ -563,7 +563,7 @@ class SimplePipelineAdapter:
                 if not TextProcessor.has_usable_srt(Path(srt_path)):
                     from backend.core.failure_codes import sentence
                     raise PipelineFailure('SUBTITLE', sentence('transcription_empty'), code='transcription_empty')
-                logger.info(f"自动生成字幕成功: {srt_path}")
+                logger.info(f"Auto-generated subtitles: {srt_path}")
                 # Stamp source fingerprint as soon as transcription is accepted.
                 # P1 #6: mark ASR origin so 「从头重做」 can safely delete only Whisper/cloud SRT.
                 from backend.services.cloud_transcription import last_asr_info
@@ -592,7 +592,7 @@ class SimplePipelineAdapter:
                 try:
                     titled_clips = pipeline_resume.load_json(metadata_dir / 'step4_titles.json')
                     if titled_clips:
-                        logger.info('R3: 复用 step4_titles.json（%d clips）', len(titled_clips))
+                        logger.info('R3: reusing step4_titles.json (%d clips)', len(titled_clips))
                         outlines, timeline_data, scored_clips = [], [], titled_clips
                         emit_progress(self.project_id, "HIGHLIGHT", "片段挑选完成", subpercent=40)
                 except Exception as error:  # noqa: BLE001
@@ -622,10 +622,10 @@ class SimplePipelineAdapter:
                 try:
                     # Step 1: 大纲提取（字幕为空 / 模型全部失败 / 无法解析时由 step1 自己抛 PipelineFailure）
                     if 'step1' in reuse_steps:
-                        logger.info('R3: 复用 Step 1 outline')
+                        logger.info('R3: reusing Step 1 outline')
                         outlines = pipeline_resume.load_json(metadata_dir / 'step1_outline.json')
                     else:
-                        logger.info("执行Step 1: 大纲提取")
+                        logger.info("Running Step 1: outline extraction")
                         llm_usage.set_stage("outline")
                         outlines = run_step1_outline(srt_path, metadata_dir=metadata_dir, prompt_files=prompt_files)
                         pipeline_resume.write_stamp(metadata_dir, video=video_path, prompt_files=prompt_files)
@@ -636,10 +636,10 @@ class SimplePipelineAdapter:
 
                     # Step 2: 时间线提取
                     if 'step2' in reuse_steps:
-                        logger.info('R3: 复用 Step 2 timeline')
+                        logger.info('R3: reusing Step 2 timeline')
                         timeline_data = pipeline_resume.load_json(metadata_dir / 'step2_timeline.json')
                     else:
-                        logger.info("执行Step 2: 时间线提取")
+                        logger.info("Running Step 2: timeline extraction")
                         llm_usage.set_stage("timeline")
                         timeline_data = run_step2_timeline(
                             metadata_dir / "step1_outline.json",
@@ -655,10 +655,10 @@ class SimplePipelineAdapter:
 
                     # Step 3: 内容评分
                     if 'step3' in reuse_steps:
-                        logger.info('R3: 复用 Step 3 scores')
+                        logger.info('R3: reusing Step 3 scores')
                         scored_clips = pipeline_resume.load_json(metadata_dir / 'step3_high_score_clips.json')
                     else:
-                        logger.info("执行Step 3: 内容评分")
+                        logger.info("Running Step 3: content scoring")
                         llm_usage.set_stage("scoring")
                         scored_clips = run_step3_scoring(
                             metadata_dir / "step2_timeline.json",
@@ -681,10 +681,10 @@ class SimplePipelineAdapter:
 
                     # Step 4: 标题生成
                     if 'step4' in reuse_steps:
-                        logger.info('R3: 复用 Step 4 titles')
+                        logger.info('R3: reusing Step 4 titles')
                         titled_clips = pipeline_resume.load_json(metadata_dir / 'step4_titles.json')
                     else:
-                        logger.info("执行Step 4: 标题生成")
+                        logger.info("Running Step 4: title generation")
                         llm_usage.set_stage("titles")
                         titled_clips = run_step4_title(
                             metadata_dir / "step3_high_score_clips.json",
@@ -719,7 +719,7 @@ class SimplePipelineAdapter:
                 emit_progress(self.project_id, "HIGHLIGHT", "片段定位完成", subpercent=100)
             else:
                 # Step 5: 主题聚类
-                logger.info("执行Step 5: 主题聚类")
+                logger.info("Running Step 5: topic clustering")
                 llm_usage.set_stage("clustering")
                 collections = run_step5_clustering(
                     metadata_dir / "step4_titles.json",
@@ -732,7 +732,7 @@ class SimplePipelineAdapter:
                 emit_progress(self.project_id, "EXPORT", "开始视频导出")
             
                 # Step 6: 视频切割
-                logger.info("执行Step 6: 视频切割")
+                logger.info("Running Step 6: video cutting")
                 video_result = run_step6_video(
                     metadata_dir / "step4_titles.json",
                     metadata_dir / "step5_collections.json",
@@ -763,15 +763,15 @@ class SimplePipelineAdapter:
                     sync_service = DataSyncService(db)
                     sync_result = sync_service.sync_project_from_filesystem(self.project_id, project_dir)
                     if sync_result.get("success"):
-                        logger.info(f"项目 {self.project_id} 数据同步成功: {sync_result}")
+                        logger.info(f"Project {self.project_id} data sync succeeded: {sync_result}")
                     else:
-                        logger.error(f"项目 {self.project_id} 数据同步失败: {sync_result}")
+                        logger.error(f"Project {self.project_id} data sync failed: {sync_result}")
                 finally:
                     db.close()
             except Exception as e:
-                logger.error(f"数据同步失败: {e}")
+                logger.error(f"Data sync failed: {e}")
             
-            logger.info(f"项目处理完成: {self.project_id}")
+            logger.info(f"Project processing completed: {self.project_id}")
             # Final stamp so the next retry can skip matching steps.
             try:
                 pipeline_resume.write_stamp(metadata_dir, video=Path(input_video_path), prompt_files=prompt_files)
@@ -812,7 +812,7 @@ class SimplePipelineAdapter:
         except PipelineFailure as e:
             # 明确失败：带阶段和下一步提示，前端失败态 / 应用内反馈直接展示
             error_msg = e.user_message()
-            logger.error(f"流水线在 {e.stage} 阶段失败: {error_msg}")
+            logger.error(f"Pipeline failed at stage {e.stage}: {error_msg}")
             emit_progress(self.project_id, e.stage, f"处理失败：{error_msg}")
             failed = {
                 "status": "failed",

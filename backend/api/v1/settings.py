@@ -392,17 +392,17 @@ def test_connection_assignment(body: ConnectionTestRequest):
 
 class BasicSettings(BaseModel):
     """基础设置"""
-    app_name: str = Field(default="AutoClip Desktop", description="应用名称")
-    app_version: str = Field(default=__version__, description="应用版本")
-    debug_mode: bool = Field(default=False, description="调试模式")
-    auto_start: bool = Field(default=True, description="自动启动")
+    app_name: str = Field(default="AutoClip Desktop", description="Application name")
+    app_version: str = Field(default=__version__, description="Application version")
+    debug_mode: bool = Field(default=False, description="Debug mode")
+    auto_start: bool = Field(default=True, description="Auto-start")
 
 
 class ServiceSettings(BaseModel):
     """服务设置"""
-    host: str = Field(default="127.0.0.1", description="服务主机")
-    port: int = Field(default=8000, description="服务端口")
-    max_memory_usage: int = Field(default=2048, description="最大内存使用(MB)")
+    host: str = Field(default="127.0.0.1", description="Service host")
+    port: int = Field(default=8000, description="Service port")
+    max_memory_usage: int = Field(default=2048, description="Max memory usage (MB)")
     
     @validator('port')
     def validate_port(cls, v):
@@ -420,33 +420,33 @@ class ServiceSettings(BaseModel):
 class ApiKeys(BaseModel):
     """API密钥设置"""
     model_config = ConfigDict(hide_input_in_errors=True)
-    dashscope: str = Field(default="", description="通义千问API密钥")
-    openai: str = Field(default="", description="OpenAI API密钥")
-    gemini: str = Field(default="", description="Gemini API密钥")
-    siliconflow: str = Field(default="", description="SiliconFlow API密钥（已不再作为独立提供商，仅兼容旧配置）")
-    deepseek: str = Field(default="", description="DeepSeek 官方 API密钥")
-    kimi: str = Field(default="", description="Kimi / 月之暗面 API密钥")
-    glm: str = Field(default="", description="智谱 GLM API密钥")
-    grok: str = Field(default="", description="xAI Grok API密钥")
-    infistar: str = Field(default="", description="Infistar 无限星河 API密钥")
-    api88: str = Field(default="", description="88API API密钥")
-    apimart: str = Field(default="", description="APIMart API密钥")
-    cometapi: str = Field(default="", description="CometAPI API密钥")
-    novita: str = Field(default="", description="Novita AI API密钥")
-    poyo: str = Field(default="", description="PoYo AI API密钥")
-    seed: str = Field(default="", description="火山方舟 Seed / 豆包 API密钥")
-    jimeng_access: str = Field(default="", description="即梦AI访问密钥")
-    jimeng_secret: str = Field(default="", description="即梦AI秘密密钥")
+    dashscope: str = Field(default="", description="DashScope / Qwen API key")
+    openai: str = Field(default="", description="OpenAI API key")
+    gemini: str = Field(default="", description="Gemini API key")
+    siliconflow: str = Field(default="", description="SiliconFlow API key (deprecated standalone provider; kept for legacy config compatibility)")
+    deepseek: str = Field(default="", description="DeepSeek official API key")
+    kimi: str = Field(default="", description="Kimi / Moonshot API key")
+    glm: str = Field(default="", description="Zhipu GLM API key")
+    grok: str = Field(default="", description="xAI Grok API key")
+    infistar: str = Field(default="", description="Infistar API key")
+    api88: str = Field(default="", description="88API API key")
+    apimart: str = Field(default="", description="APIMart API key")
+    cometapi: str = Field(default="", description="CometAPI API key")
+    novita: str = Field(default="", description="Novita AI API key")
+    poyo: str = Field(default="", description="PoYo AI API key")
+    seed: str = Field(default="", description="Volcengine Ark Seed / Doubao API key")
+    jimeng_access: str = Field(default="", description="Jimeng AI access key")
+    jimeng_secret: str = Field(default="", description="Jimeng AI secret key")
 
 
 class ApiSettings(BaseModel):
     """API设置"""
-    api_keys: ApiKeys = Field(default_factory=ApiKeys, description="API密钥")
-    api_provider: str = Field(default="dashscope", description="当前 LLM 提供商（dashscope / openai / gemini / deepseek / seed / kimi / glm / grok / infistar / api88 / apimart，或本地预设 ollama / lmstudio）")
-    api_base_url: str = Field(default="", description="OpenAI 兼容接口地址；provider=openai 时空为官方地址，本地预设为空时用预设默认地址")
-    api_model: str = Field(default="qwen-plus", description="默认模型")
-    api_max_tokens: int = Field(default=4096, description="最大Token数")
-    api_timeout: int = Field(default=30, description="API超时时间(秒)")
+    api_keys: ApiKeys = Field(default_factory=ApiKeys, description="API keys")
+    api_provider: str = Field(default="dashscope", description="Active LLM provider (dashscope / openai / gemini / deepseek / seed / kimi / glm / grok / infistar / api88 / apimart, or local preset ollama / lmstudio)")
+    api_base_url: str = Field(default="", description="OpenAI-compatible base URL; empty uses official URL for openai or preset default for local presets")
+    api_model: str = Field(default="qwen-plus", description="Default model")
+    api_max_tokens: int = Field(default=4096, description="Max tokens")
+    api_timeout: int = Field(default=30, description="API timeout in seconds")
     
     @validator('api_timeout')
     def validate_timeout(cls, v):
@@ -457,10 +457,10 @@ class ApiSettings(BaseModel):
 
 class ProcessingSettings(BaseModel):
     """处理设置"""
-    processing_chunk_size: int = Field(default=5000, description="处理块大小")
-    processing_min_score: float = Field(default=0.7, description="最小评分阈值")
-    processing_max_clips: int = Field(default=5, description="合集最大切片数")
-    processing_max_retries: int = Field(default=3, description="最大重试次数")
+    processing_chunk_size: int = Field(default=5000, description="Processing chunk size")
+    processing_min_score: float = Field(default=0.7, description="Minimum score threshold")
+    processing_max_clips: int = Field(default=5, description="Max clips per collection")
+    processing_max_retries: int = Field(default=3, description="Max retries")
     
     @validator('processing_chunk_size')
     def validate_chunk_size(cls, v):
@@ -477,8 +477,8 @@ class ProcessingSettings(BaseModel):
 
 class LogSettings(BaseModel):
     """日志设置"""
-    log_level: str = Field(default="INFO", description="日志级别")
-    log_retention_days: int = Field(default=7, description="日志保留天数")
+    log_level: str = Field(default="INFO", description="Log level")
+    log_retention_days: int = Field(default=7, description="Log retention days")
     
     @validator('log_level')
     def validate_log_level(cls, v):
@@ -495,15 +495,15 @@ class LogSettings(BaseModel):
 
 class PathSettings(BaseModel):
     """路径设置"""
-    data_directory: str = Field(description="数据目录")
-    cache_directory: str = Field(description="缓存目录")
-    temp_directory: str = Field(description="临时目录")
+    data_directory: str = Field(description="Data directory")
+    cache_directory: str = Field(description="Cache directory")
+    temp_directory: str = Field(description="Temp directory")
 
 
 class UpdateDataDirRequest(BaseModel):
     """更新数据目录请求"""
-    new_data_directory: str = Field(description="新的数据目录路径")
-    migrate: bool = Field(default=True, description="是否迁移旧目录数据")
+    new_data_directory: str = Field(description="New data directory path")
+    migrate: bool = Field(default=True, description="Whether to migrate legacy directory data")
 
 
 class DesktopSettings(BaseModel):
@@ -513,7 +513,7 @@ class DesktopSettings(BaseModel):
     api: ApiSettings = Field(default_factory=ApiSettings)
     processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
     logs: LogSettings = Field(default_factory=LogSettings)
-    paths: Optional[PathSettings] = Field(default=None, description="路径设置")
+    paths: Optional[PathSettings] = Field(default=None, description="Path settings")
 
 
 def check_desktop_mode(relaxed: bool = False):

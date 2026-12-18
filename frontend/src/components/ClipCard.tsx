@@ -92,7 +92,7 @@ const ClipCard: React.FC<ClipCardProps> = ({ clip, draft, completedJob, videoUrl
     try {
       await onDownload(clip.id)
     } catch (err) {
-      console.error('下载失败:', err)
+      console.error('Download failed:', err)
       message.error(t("下载失败"))
     }
   }

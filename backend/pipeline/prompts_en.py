@@ -5,6 +5,9 @@ models receive zero hardcoded Chinese instructions or few-shot examples.
 """
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Mapping, Optional
+
 
 def _lang_directive(output_language: str) -> str:
     if output_language == "en":
@@ -76,3 +79,98 @@ def clustering_prompt(output_language: str = "en") -> str:
         "- Do not fabricate clip titles.\n"
         "- Return raw JSON array only."
     )
+
+
+_STEP_PROMPT_SPECS = {
+    "outline": ("outline.txt", outline_prompt),
+    "timeline": ("timeline.txt", timeline_prompt),
+    "recommendation": ("recommendation.txt", scoring_prompt),
+    "scoring": ("recommendation.txt", scoring_prompt),
+    "title": ("title.txt", title_prompt),
+    "clustering": ("clustering.txt", clustering_prompt),
+}
+
+
+def _stock_prompt_dirs() -> tuple[Path, ...]:
+    from backend.core.shared_config import PROMPT_DIR
+
+    candidates = [
+        PROMPT_DIR,
+        Path(__file__).resolve().parents[1] / "prompt",
+        Path(__file__).resolve().parents[2] / "prompt",
+    ]
+    seen: list[Path] = []
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            resolved = candidate
+        if resolved not in seen:
+            seen.append(resolved)
+    return tuple(seen)
+
+
+def _with_target_language_directive(text: str, output_language: str) -> str:
+    if output_language != "en":
+        return f"{text.rstrip()}\n\n{_lang_directive(output_language)}"
+    return text
+
+
+def load_localized_prompt(
+    step_key: str,
+    *,
+    output_language: str = "en",
+    prompt_files: Optional[Mapping[str, Path]] = None,
+) -> str:
+    """Resolve a localized prompt template for non-Chinese runs.
+
+    Respects custom prompt files outside the stock prompt directories, while
+    mapping stock Chinese prompt paths (including category-specific files) to
+    their localized ``en/`` counterparts before falling back to inline prompts.
+    """
+    en_filename, fallback_fn = _STEP_PROMPT_SPECS[step_key]
+    stock_dirs = _stock_prompt_dirs()
+    category: Optional[str] = None
+
+    if prompt_files is not None:
+        candidate = prompt_files.get(step_key)
+        if candidate is None and step_key == "recommendation":
+            candidate = prompt_files.get("scoring")
+        if candidate is not None:
+            raw_path = Path(candidate)
+            try:
+                resolved = raw_path.resolve()
+            except OSError:
+                resolved = raw_path
+
+            matched_rel: Optional[Path] = None
+            for stock_dir in stock_dirs:
+                try:
+                    matched_rel = resolved.relative_to(stock_dir)
+                    break
+                except ValueError:
+                    continue
+
+            if matched_rel is None:
+                # Custom user/test prompt path outside stock directories: preserve as-is.
+                return raw_path.read_text(encoding="utf-8")
+
+            parts = matched_rel.parts
+            if parts and parts[0] in ("en", "languages"):
+                if raw_path.is_file():
+                    text = raw_path.read_text(encoding="utf-8")
+                    return _with_target_language_directive(text, output_language) if parts[0] == "en" else text
+            elif len(parts) >= 2:
+                category = parts[0]
+
+    if category:
+        for stock_dir in stock_dirs:
+            cat_path = stock_dir / "en" / category / en_filename
+            if cat_path.is_file():
+                return _with_target_language_directive(cat_path.read_text(encoding="utf-8"), output_language)
+    for stock_dir in stock_dirs:
+        default_en = stock_dir / "en" / en_filename
+        if default_en.is_file():
+            return _with_target_language_directive(default_en.read_text(encoding="utf-8"), output_language)
+
+    return fallback_fn(output_language)

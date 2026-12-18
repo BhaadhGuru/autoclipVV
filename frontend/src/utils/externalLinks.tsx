@@ -27,18 +27,18 @@ export const openExternalLink = async (url: string) => {
       window.open(url, '_blank', 'noopener,noreferrer')
     }
   } catch (error) {
-    console.error('打开外部链接失败:', error)
+    console.error('Failed to open external link:', error)
     // 降级处理:尝试使用window.open
     try {
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (fallbackError) {
-      console.error('降级打开链接也失败:', fallbackError)
+      console.error('Fallback open link also failed:', fallbackError)
       // 最后的降级:复制链接到剪贴板
       try {
         await navigator.clipboard.writeText(url)
         alert(t("链接已复制到剪贴板:{{value1}}", { value1: url }))
       } catch (clipboardError) {
-        console.error('复制到剪贴板失败:', clipboardError)
+        console.error('Failed to copy to clipboard:', clipboardError)
         alert(t("请手动访问:{{value1}}", { value1: url }))
       }
     }

@@ -53,8 +53,9 @@ if (process.env.NODE_TEST_CONTEXT && /\.test\.c?js$/.test(process.argv[1] || '')
   // CI's Node 20 prints MaxListenersExceededWarning and the MockTimers ExperimentalWarning this way.
   console.error = (...args) => {
     const text = util.format(...args)
-    if (/\(node:\d+\) (?:MaxListenersExceededWarning|ExperimentalWarning):/.test(text)
-        || text.includes('Use `node --trace-warnings')) {
+    if (/\(node:\d+\) (?:\[DEP\d+\] )?(?:MaxListenersExceededWarning|ExperimentalWarning|DeprecationWarning):/.test(text)
+        || text.includes('Use `node --trace-warnings')
+        || text.includes('Use `node --trace-deprecation')) {
       realError(...args)
       return
     }

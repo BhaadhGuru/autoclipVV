@@ -124,16 +124,16 @@ async def upload_files(
         # 立即生成缩略图（同步处理）
         try:
             from ...utils.thumbnail_generator import generate_project_thumbnail
-            logger.info(f"开始为项目 {project_id} 生成缩略图...")
+            logger.info(f"Generating thumbnail for project {project_id}...")
             thumbnail_data = generate_project_thumbnail(project_id, video_path)
             if thumbnail_data:
                 project.thumbnail = thumbnail_data
                 project_service.db.commit()
-                logger.info(f"项目 {project_id} 缩略图生成并保存成功")
+                logger.info(f"Thumbnail generated and saved for project {project_id}")
             else:
-                logger.warning(f"项目 {project_id} 缩略图生成失败")
+                logger.warning(f"Failed to generate thumbnail for project {project_id}")
         except Exception as e:
-            logger.error(f"生成项目缩略图时发生错误: {e}")
+            logger.error(f"Error generating project thumbnail: {e}")
             # 缩略图生成失败不影响主流程，会在异步任务中重试
         
         # 处理字幕文件（如果用户提供了）
@@ -144,7 +144,7 @@ async def upload_files(
             with open(srt_path, "wb") as f:
                 content = await srt_file.read()
                 f.write(content)
-            logger.info(f"用户提供的字幕文件已保存: {srt_path}")
+            logger.info(f"Saved user-provided subtitle file: {srt_path}")
         
         # 启动异步处理任务
         try:
@@ -161,7 +161,7 @@ async def upload_files(
             ).first()
             
             if existing_task:
-                logger.warning(f"项目 {project_id} 已有处理任务在运行，跳过重复启动")
+                logger.warning(f"Project {project_id} already has an active processing task; skipping duplicate start")
             else:
                 # 提交异步任务
                 celery_task = process_import_task.delay(
@@ -170,10 +170,10 @@ async def upload_files(
                     srt_file_path=str(srt_path) if srt_path else None
                 )
                 
-                logger.info(f"项目 {project_id} 异步处理任务已启动，Celery任务ID: {celery_task.id}")
+                logger.info(f"Async processing task started for project {project_id}, Celery task ID: {celery_task.id}")
             
         except Exception as e:
-            logger.error(f"启动项目 {project_id} 异步处理失败: {str(e)}")
+            logger.error(f"Failed to start async processing for project {project_id}: {str(e)}")
             # 即使异步任务启动失败，也要返回项目创建成功
             # 用户可以通过重试按钮重新启动处理
         
@@ -208,7 +208,7 @@ async def upload_files(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("上传文件创建项目失败")
+        logger.exception("Failed to create project from uploaded file")
         raise HTTPException(status_code=500, detail="创建项目失败，请稍后重试")
 
 
@@ -238,7 +238,7 @@ async def create_project(
             total_tasks=0
         )
     except Exception as e:
-        logger.exception("创建项目失败")
+        logger.exception("Failed to create project")
         raise HTTPException(status_code=500, detail="创建项目失败，请稍后重试")
 
 
@@ -280,7 +280,7 @@ async def get_projects(
         
         return project_service.get_projects_paginated(pagination, filters)
     except Exception as e:
-        logger.exception("获取项目列表失败")
+        logger.exception("Failed to list projects")
         raise HTTPException(status_code=500, detail="获取项目列表失败，请稍后重试")
 
 
@@ -332,7 +332,7 @@ async def get_project(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("获取项目详情失败: %s", project_id)
+        logger.exception("Failed to get project detail: %s", project_id)
         raise HTTPException(status_code=500, detail="获取项目详情失败，请稍后重试")
 
 
@@ -368,7 +368,7 @@ async def update_project(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("更新项目失败: %s", project_id)
+        logger.exception("Failed to update project: %s", project_id)
         raise HTTPException(status_code=500, detail="更新项目失败，请稍后重试")
 
 
@@ -386,7 +386,7 @@ async def delete_project(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("删除项目失败: %s", project_id)
+        logger.exception("Failed to delete project: %s", project_id)
         raise HTTPException(status_code=500, detail="删除项目失败，请稍后重试")
 
 
@@ -537,7 +537,7 @@ async def start_processing(
             )
         except:
             pass
-        logger.exception("启动项目处理失败: %s", project_id)
+        logger.exception("Failed to start project processing: %s", project_id)
         raise HTTPException(status_code=500, detail="启动处理失败，请稍后重试")
 
 
@@ -578,13 +578,13 @@ async def retry_processing(
         
         # 检查视频文件是否存在，如果不存在则尝试重新下载
         if not video_path.exists():
-            logger.warning(f"视频文件不存在: {video_path}，尝试重新下载")
+            logger.warning(f"Video file missing: {video_path}; attempting re-download")
             
             # 检查项目元数据中是否有源URL
             if hasattr(project, 'project_metadata') and project.project_metadata:
                 source_url = project.project_metadata.get('source_url')
                 if source_url:
-                    logger.info(f"发现源URL: {source_url}，开始重新下载")
+                    logger.info(f"Found source URL: {source_url}; starting re-download")
                     
                     # 根据URL类型选择下载方式
                     if 'bilibili.com' in source_url:
@@ -717,7 +717,7 @@ async def retry_processing(
         #     )
         # except:
         #     pass
-        logger.exception("重试项目处理失败: %s", project_id)
+        logger.exception("Failed to retry project processing: %s", project_id)
         raise HTTPException(status_code=500, detail="重试处理失败，请稍后重试")
 
 
@@ -760,7 +760,7 @@ async def resume_processing(
             "result": result
         }
     except Exception as e:
-        logger.exception("恢复项目处理失败: %s", project_id)
+        logger.exception("Failed to resume project processing: %s", project_id)
         raise HTTPException(status_code=500, detail="恢复处理失败，请稍后重试")
 
 
@@ -824,7 +824,7 @@ async def get_project_logs(
     except HTTPException:
         raise
     except Exception:
-        logger.exception("获取项目日志失败: %s", project_id)
+        logger.exception("Failed to get project logs: %s", project_id)
         raise HTTPException(status_code=500, detail="获取项目日志失败，请稍后重试")
 
 
@@ -854,7 +854,7 @@ async def get_import_status(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取导入状态失败: {e}")
+        logger.error(f"Failed to get import status: {e}")
         raise HTTPException(status_code=500, detail=f"获取导入状态失败: {str(e)}")
 
 
@@ -899,7 +899,7 @@ async def generate_project_thumbnail(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"生成项目缩略图失败: {e}")
+        logger.error(f"Failed to generate project thumbnail: {e}")
         raise HTTPException(status_code=500, detail=f"生成缩略图失败: {str(e)}")
 
 
@@ -956,7 +956,7 @@ async def get_project_file(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("获取项目文件失败: %s/%s", project_id, filename)
+        logger.exception("Failed to get project file: %s/%s", project_id, filename)
         raise HTTPException(status_code=500, detail="获取项目文件失败，请稍后重试")
 
 
@@ -1022,7 +1022,7 @@ async def get_project_clip(
     except HTTPException:
         raise
     except Exception as e:
-        logger.exception("获取项目切片失败: %s/%s", project_id, clip_id)
+        logger.exception("Failed to get project clip: %s/%s", project_id, clip_id)
         raise HTTPException(status_code=500, detail="获取切片文件失败，请稍后重试")
 
 
@@ -1054,7 +1054,7 @@ async def sync_all_projects_from_filesystem(
         }
         
     except Exception as e:
-        logger.error(f"同步所有项目数据失败: {e}")
+        logger.error(f"Failed to sync all project data: {e}")
         raise HTTPException(status_code=500, detail=f"同步失败: {str(e)}")
 
 
@@ -1103,7 +1103,7 @@ async def reorder_collection_clips(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"重新排序合集 {collection_id} 切片失败: {e}")
+        logger.error(f"Failed to reorder clips for collection {collection_id}: {e}")
         raise HTTPException(status_code=500, detail=f"重新排序失败: {str(e)}")
 
 
@@ -1141,7 +1141,7 @@ async def sync_project_from_filesystem(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"同步项目 {project_id} 数据失败: {e}")
+        logger.error(f"Failed to sync data for project {project_id}: {e}")
         raise HTTPException(status_code=500, detail=f"同步失败: {str(e)}")
 
 
@@ -1256,11 +1256,11 @@ async def generate_collection_video(
             thumbnail_success = video_processor.extract_thumbnail(output_path, thumbnail_path, time_offset=5)
             if thumbnail_success:
                 collection.thumbnail_path = str(thumbnail_path)
-                logger.info(f"合集封面生成成功: {thumbnail_path}")
+                logger.info(f"Collection thumbnail generated: {thumbnail_path}")
             else:
-                logger.warning(f"合集封面生成失败: {collection_id}")
+                logger.warning(f"Failed to generate collection thumbnail: {collection_id}")
         except Exception as e:
-            logger.error(f"生成合集封面时出错: {e}")
+            logger.error(f"Error generating collection thumbnail: {e}")
         
         # 更新合集的export_path
         collection.export_path = str(output_path)
@@ -1277,7 +1277,7 @@ async def generate_collection_video(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"生成合集视频失败: {e}")
+        logger.error(f"Failed to generate collection video: {e}")
         raise HTTPException(status_code=500, detail=f"生成合集视频失败: {str(e)}")
 
 
@@ -1363,7 +1363,7 @@ async def download_project_file(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"下载文件失败: {e}")
+        logger.error(f"Failed to download file: {e}")
         raise HTTPException(status_code=500, detail=f"下载文件失败: {str(e)}")
 
 
@@ -1413,7 +1413,7 @@ async def get_collection_thumbnail(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"获取合集封面失败: {e}")
+        logger.error(f"Failed to get collection thumbnail: {e}")
         raise HTTPException(status_code=500, detail=f"获取合集封面失败: {str(e)}")
 
 

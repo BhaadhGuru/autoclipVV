@@ -85,7 +85,7 @@ const EditableCollectionTitle: React.FC<EditableCollectionTitleProps> = ({
       setIsEditing(false)
       onTitleUpdate?.(trimmedValue)
     } catch (error: any) {
-      console.error('更新标题失败:', error)
+      console.error('Failed to update title:', error)
       message.error(error.userMessage || error.message || t("更新标题失败"))
     } finally {
       setLoading(false)
@@ -93,11 +93,11 @@ const EditableCollectionTitle: React.FC<EditableCollectionTitleProps> = ({
   }
 
   const handleGenerateTitle = async () => {
-    console.log('开始生成合集标题，collectionId:', collectionId)
+    console.log('Generating collection title, collectionId:', collectionId)
     setGenerating(true)
     try {
       const result = await projectApi.generateCollectionTitle(collectionId)
-      console.log('生成合集标题结果:', result)
+      console.log('Generated collection title result:', result)
       if (result.success && result.generated_title) {
         setEditValue(result.generated_title)
         message.success(t("标题生成成功，您可以继续编辑或点击保存"))
@@ -105,7 +105,7 @@ const EditableCollectionTitle: React.FC<EditableCollectionTitleProps> = ({
         message.error(t("标题生成失败"))
       }
     } catch (error: any) {
-      console.error('生成标题失败:', error)
+      console.error('Failed to generate title:', error)
       message.error(error.userMessage || error.message || t("生成标题失败"))
     } finally {
       setGenerating(false)

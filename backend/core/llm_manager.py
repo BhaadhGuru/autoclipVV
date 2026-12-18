@@ -74,7 +74,7 @@ class LLMManager:
             mtime = self._current_settings_mtime()
             content_hash = self._current_settings_hash()
             if mtime != self._settings_mtime or content_hash != self._settings_hash:
-                logger.info("检测到 settings.json 变化，重新加载 LLM 配置")
+                logger.info("Detected settings.json change; reloading LLM configuration")
                 prev_provider = self.current_provider
                 prev_settings = self.settings
                 prev_identity = getattr(self, "_route_identity", None)
@@ -124,7 +124,7 @@ class LLMManager:
             from .path_utils import get_data_directory
             return get_data_directory() / "settings.json"
         except Exception as e:  # noqa: BLE001
-            logger.warning(f"无法通过 path_utils 定位 settings.json，回退到旧逻辑: {sanitize_exception_text(e)}")
+            logger.warning(f"Failed to locate settings.json via path_utils; falling back to legacy path: {sanitize_exception_text(e)}")
         
         # 优先使用默认的用户目录（macOS）- 客户端配置位置
         default_app_dir = Path.home() / "Library" / "Application Support" / "AutoClip"
@@ -145,13 +145,13 @@ class LLMManager:
         """检查并同步配置"""
         try:
             if config_sync_service.is_sync_needed():
-                logger.info("检测到客户端配置更新，开始同步...")
+                logger.info("Detected client config update; syncing...")
                 if config_sync_service.sync_from_client():
-                    logger.info("配置同步完成")
+                    logger.info("Config sync complete")
                 else:
-                    logger.warning("配置同步失败")
+                    logger.warning("Config sync failed")
         except Exception as e:
-            logger.error(f"配置同步检查失败: {sanitize_exception_text(e)}")
+            logger.error(f"Config sync check failed: {sanitize_exception_text(e)}")
     
     def _load_settings(self) -> Dict[str, Any]:
         """加载设置"""
@@ -230,7 +230,7 @@ class LLMManager:
                         default_settings.update(saved_settings)
                         
             except Exception as e:
-                logger.warning(f"加载设置文件失败: {sanitize_exception_text(e)}")
+                logger.warning(f"Failed to load settings file: {sanitize_exception_text(e)}")
         
         # The settings editor can migrate inactive, explicitly saved accounts. Do not
         # turn keys supplied only by the process environment into persisted accounts.
@@ -391,7 +391,7 @@ class LLMManager:
             with open(self.settings_file, 'w', encoding='utf-8') as f:
                 json.dump(self.settings, f, ensure_ascii=False, indent=2)
         except Exception as e:
-            logger.error(f"保存设置失败: {sanitize_exception_text(e)}")
+            logger.error(f"Failed to save settings: {sanitize_exception_text(e)}")
             raise
     
     def _initialize_provider(self):
@@ -436,15 +436,15 @@ class LLMManager:
                 self.current_provider = LLMProviderFactory.create_provider(
                     provider_type, api_key or "", model_name, **provider_kwargs
                 )
-                logger.info("已初始化%s提供商，模型: %s, base_url_host: %s",
+                logger.info("Initialized %s provider, model: %s, base_url_host: %s",
                             provider_type.value, sanitize_model(model_name),
                             hostname_of_base_url(provider_kwargs.get("base_url")))
             else:
-                logger.warning(f"未找到{provider_type.value}的API密钥")
+                logger.warning(f"API key not found for provider {provider_type.value}")
                 self.current_provider = None
                 
         except Exception as e:
-            logger.error("初始化提供商失败: %s", sanitize_exception_text(e))
+            logger.error("Failed to initialize provider: %s", sanitize_exception_text(e))
             self._init_error_type = type(e).__name__
             self.current_provider = None
 
@@ -564,10 +564,10 @@ class LLMManager:
             # update_settings 会保存并重新初始化 current_provider
             self.update_settings(provider_settings)
             
-            logger.info("已切换到%s提供商，模型: %s", provider_type.value, sanitize_model(model_name))
+            logger.info("Switched to %s provider, model: %s", provider_type.value, sanitize_model(model_name))
             
         except Exception as e:
-            logger.error("设置提供商失败: %s", sanitize_exception_text(e))
+            logger.error("Failed to set provider: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
     
     def _analysis_endpoint(self, route: _CallRoute) -> tuple[str, str, str]:
@@ -677,7 +677,7 @@ class LLMManager:
         provider, info = route.provider, route.info
         cache_path = _llm_cache_path(prompt, input_data)
         if cache_path is not None and cache_path.exists():
-            logger.info("LLM 缓存命中")
+            logger.info("LLM cache hit")
             return cache_path.read_text(encoding="utf-8")
         if not provider:
             init_error = (info.get("init_error_type") if isinstance(info, dict) else None) or getattr(self, "_init_error_type", None)
@@ -717,7 +717,7 @@ class LLMManager:
             from backend.core.job_budget import promote_if_budget_spent
             from backend.core.llm_telemetry import sanitize_exception_text
             promote_if_budget_spent(e)
-            logger.error("LLM调用失败: %s", sanitize_exception_text(e))
+            logger.error("LLM call failed: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
 
     def call_with_retry(self, prompt: str, input_data: Any = None, max_retries: int = 3, **kwargs) -> str:
@@ -856,7 +856,7 @@ class LLMManager:
                             if retryable and attempt >= budget - 1:
                                 if attempt:
                                     logger.error(
-                                        "LLM调用在%s次后失败（%s，retryable=%s）。",
+                                        "LLM call failed after %s attempt(s) (%s, retryable=%s).",
                                         attempt + 1, kind, retryable,
                                     )
                                 raise
@@ -869,7 +869,7 @@ class LLMManager:
                             if retryable and info.retryable:
                                 delay = backoff_seconds(retry_after, attempt)
                                 logger.warning(
-                                    "第%s次调用失败（%s，http=%s），%.1fs 后切换候选模型重试: %s",
+                                    "Attempt %s failed (%s, http=%s); switching to candidate model in %.1fs: %s",
                                     attempt + 1, kind, status, delay,
                                     llm_telemetry.sanitize_exception_text(error),
                                 )
@@ -883,14 +883,14 @@ class LLMManager:
                         ):
                             if attempt:
                                 logger.error(
-                                    "LLM调用在%s次后失败（%s，retryable=%s）。",
+                                    "LLM call failed after %s attempt(s) (%s, retryable=%s).",
                                     attempt + 1, kind, retryable,
                                 )
                             # Let the outer loop exit cleanly so cross-provider failover can inspect last_error.
                             break
                         delay = backoff_seconds(retry_after, attempt) if info.retryable else (2 ** attempt)
                         logger.warning(
-                            "第%s次调用失败（%s，http=%s），%.1fs 后重试: %s",
+                            "Attempt %s failed (%s, http=%s); retrying in %.1fs: %s",
                             attempt + 1, kind, status, delay,
                             llm_telemetry.sanitize_exception_text(error),
                         )
@@ -958,7 +958,7 @@ class LLMManager:
             provider = LLMProviderFactory.create_provider(provider_type, api_key, model_name, **provider_kwargs)
             return provider.test_connection()
         except Exception as e:
-            logger.error(f"测试{provider_type.value}连接失败: {sanitize_exception_text(e)}")
+            logger.error(f"Connection test failed for {provider_type.value}: {sanitize_exception_text(e)}")
             return False
     
     def get_current_provider_info(self) -> Dict[str, Any]:

@@ -25,11 +25,11 @@ class DataSyncService:
     def sync_all_projects_from_filesystem(self, data_dir: Path) -> Dict[str, Any]:
         """从文件系统同步所有项目到数据库"""
         try:
-            logger.info(f"开始从文件系统同步所有项目: {data_dir}")
+            logger.info(f"Starting filesystem sync for all projects: {data_dir}")
             
             projects_dir = data_dir / "projects"
             if not projects_dir.exists():
-                logger.warning(f"项目目录不存在: {projects_dir}")
+                logger.warning(f"Projects directory does not exist: {projects_dir}")
                 return {"success": False, "error": "项目目录不存在"}
             
             synced_projects = []
@@ -46,10 +46,10 @@ class DataSyncService:
                         else:
                             failed_projects.append({"project_id": project_id, "error": result.get("error")})
                     except Exception as e:
-                        logger.error(f"同步项目 {project_id} 失败: {str(e)}")
+                        logger.error(f"Failed to sync project {project_id}: {str(e)}")
                         failed_projects.append({"project_id": project_id, "error": str(e)})
             
-            logger.info(f"同步完成: 成功 {len(synced_projects)} 个, 失败 {len(failed_projects)} 个")
+            logger.info(f"Sync complete: {len(synced_projects)} succeeded, {len(failed_projects)} failed")
             
             return {
                 "success": True,
@@ -60,23 +60,23 @@ class DataSyncService:
             }
             
         except Exception as e:
-            logger.error(f"同步所有项目失败: {str(e)}")
+            logger.error(f"Failed to sync all projects: {str(e)}")
             return {"success": False, "error": str(e)}
     
     def sync_project_from_filesystem(self, project_id: str, project_dir: Path) -> Dict[str, Any]:
         """从文件系统同步单个项目到数据库"""
         try:
-            logger.info(f"开始同步项目: {project_id}")
+            logger.info(f"Starting project sync: {project_id}")
             
             # 检查项目是否已存在于数据库
             existing_project = self.db.query(Project).filter(Project.id == project_id).first()
             if existing_project:
-                logger.info(f"项目 {project_id} 已存在于数据库，继续同步切片数据")
+                logger.info(f"Project {project_id} already exists in database; syncing clip data")
             else:
                 # 读取项目元数据
                 project_metadata = self._read_project_metadata(project_dir)
                 if not project_metadata:
-                    logger.warning(f"项目 {project_id} 没有元数据文件，创建基础项目记录")
+                    logger.warning(f"Project {project_id} has no metadata file; creating base project record")
                     project_metadata = {
                         "project_name": f"项目_{project_id[:8]}",
                         "created_at": datetime.now().isoformat(),
@@ -98,7 +98,7 @@ class DataSyncService:
                 self.db.commit()
                 self.db.refresh(project)
                 
-                logger.info(f"项目 {project_id} 同步到数据库成功")
+                logger.info(f"Project {project_id} synced to database")
             
 
             
@@ -106,9 +106,9 @@ class DataSyncService:
             clips_count = self._sync_clips_from_filesystem(project_id, project_dir)
             
             # 同步合集数据
-            logger.info(f"开始同步项目 {project_id} 的合集数据")
+            logger.info(f"Starting collection sync for project {project_id}")
             collections_count = self._sync_collections_from_filesystem(project_id, project_dir)
-            logger.info(f"项目 {project_id} 合集同步完成，同步了 {collections_count} 个合集")
+            logger.info(f"Project {project_id} collection sync complete: {collections_count} collections")
             
             # 检查项目是否已完成处理，更新项目状态
             self._update_project_status_if_completed(project_id, project_dir)
@@ -121,7 +121,7 @@ class DataSyncService:
             }
             
         except Exception as e:
-            logger.error(f"同步项目 {project_id} 失败: {str(e)}")
+            logger.error(f"Failed to sync project {project_id}: {str(e)}")
             self.db.rollback()
             return {"success": False, "error": str(e)}
     
@@ -139,7 +139,7 @@ class DataSyncService:
                     with open(metadata_file, 'r', encoding='utf-8') as f:
                         return json.load(f)
                 except Exception as e:
-                    logger.warning(f"读取元数据文件失败 {metadata_file}: {e}")
+                    logger.warning(f"Failed to read metadata file {metadata_file}: {e}")
         
         return None
     
@@ -159,27 +159,27 @@ class DataSyncService:
             
             clips_data = None
             for clips_file in clips_files:
-                logger.info(f"检查切片文件: {clips_file}")
+                logger.info(f"Checking clips file: {clips_file}")
                 if clips_file.exists():
                     try:
                         with open(clips_file, 'r', encoding='utf-8') as f:
                             clips_data = json.load(f)
-                        logger.info(f"成功读取切片文件: {clips_file}, 数据长度: {len(clips_data) if isinstance(clips_data, list) else 'not list'}")
+                        logger.info(f"Read clips file: {clips_file}, items: {len(clips_data) if isinstance(clips_data, list) else 'not list'}")
                         break
                     except Exception as e:
-                        logger.warning(f"读取切片文件失败 {clips_file}: {e}")
+                        logger.warning(f"Failed to read clips file {clips_file}: {e}")
                 else:
-                    logger.info(f"切片文件不存在: {clips_file}")
+                    logger.info(f"Clips file does not exist: {clips_file}")
             
             if not clips_data:
-                logger.info(f"项目 {project_id} 没有找到切片数据")
+                logger.info(f"No clip data found for project {project_id}")
                 return 0
             
             # 确保clips_data是列表
             if isinstance(clips_data, dict) and "clips" in clips_data:
                 clips_data = clips_data["clips"]
             elif not isinstance(clips_data, list):
-                logger.warning(f"项目 {project_id} 切片数据格式不正确")
+                logger.warning(f"Invalid clip data format for project {project_id}")
                 return 0
             
             synced_count = 0
@@ -214,13 +214,13 @@ class DataSyncService:
                             if legacy_video_path.exists() and not project_video_path.exists():
                                 import shutil
                                 shutil.copy2(legacy_video_path, project_video_path)
-                                logger.info(f"迁移旧切片文件到项目目录: {legacy_video_path} -> {project_video_path}")
+                                logger.info(f"Migrated legacy clip file to project directory: {legacy_video_path} -> {project_video_path}")
                         except Exception as _e:
-                            logger.warning(f"迁移旧切片文件失败: {legacy_video_path} -> {project_video_path}: {_e}")
+                            logger.warning(f"Failed to migrate legacy clip file: {legacy_video_path} -> {project_video_path}: {_e}")
                         
                         # 始终使用项目内路径
                         video_path = str(project_video_path)
-                        logger.info(f"更新切片 {existing_clip.id} 的video_path: {video_path}")
+                        logger.info(f"Updated clip {existing_clip.id} video_path: {video_path}")
                         existing_clip.video_path = video_path
                         if existing_clip.tags is None:
                             existing_clip.tags = []  # 确保tags是空列表而不是null
@@ -268,7 +268,7 @@ class DataSyncService:
                     if global_video_path.exists() and not project_video_path.exists():
                         import shutil
                         shutil.copy2(global_video_path, project_video_path)
-                        logger.info(f"将切片文件从全局目录迁移到项目目录: {global_video_path} -> {project_video_path}")
+                        logger.info(f"Migrated clip file from global directory to project directory: {global_video_path} -> {project_video_path}")
                     
                     # 始终使用项目内路径
                     video_path = str(project_video_path)
@@ -292,15 +292,15 @@ class DataSyncService:
                     synced_count += 1
                     
                 except Exception as e:
-                    logger.error(f"同步切片失败: {e}")
+                    logger.error(f"Failed to sync clip: {e}")
                     continue
             
             self.db.commit()
-            logger.info(f"项目 {project_id} 同步了 {synced_count} 个切片，更新了 {updated_count} 个切片")
+            logger.info(f"Project {project_id} synced {synced_count} clips and updated {updated_count} clips")
             return synced_count
             
         except Exception as e:
-            logger.error(f"同步切片数据失败: {str(e)}")
+            logger.error(f"Failed to sync clip data: {str(e)}")
             return 0
     
     def _sync_collections_from_filesystem(self, project_id: str, project_dir: Path) -> int:
@@ -320,27 +320,27 @@ class DataSyncService:
             
             collections_data = None
             for collections_file in collections_files:
-                logger.info(f"检查合集文件: {collections_file}")
+                logger.info(f"Checking collections file: {collections_file}")
                 if collections_file.exists():
                     try:
                         with open(collections_file, 'r', encoding='utf-8') as f:
                             collections_data = json.load(f)
-                        logger.info(f"成功读取合集文件: {collections_file}, 数据长度: {len(collections_data) if isinstance(collections_data, list) else 'not list'}")
+                        logger.info(f"Read collections file: {collections_file}, items: {len(collections_data) if isinstance(collections_data, list) else 'not list'}")
                         break
                     except Exception as e:
-                        logger.warning(f"读取合集文件失败 {collections_file}: {e}")
+                        logger.warning(f"Failed to read collections file {collections_file}: {e}")
                 else:
-                    logger.info(f"合集文件不存在: {collections_file}")
+                    logger.info(f"Collections file does not exist: {collections_file}")
             
             if not collections_data:
-                logger.info(f"项目 {project_id} 没有找到合集数据")
+                logger.info(f"No collection data found for project {project_id}")
                 return 0
             
             # 确保collections_data是列表
             if isinstance(collections_data, dict) and "collections" in collections_data:
                 collections_data = collections_data["collections"]
             elif not isinstance(collections_data, list):
-                logger.warning(f"项目 {project_id} 合集数据格式不正确")
+                logger.warning(f"Invalid collection data format for project {project_id}")
                 return 0
             
             # 读取删除记录文件
@@ -352,7 +352,7 @@ class DataSyncService:
                         deleted_data = json.load(f)
                         deleted_collections = set(deleted_data.get('deleted_collection_ids', []))
                 except Exception as e:
-                    logger.warning(f"读取删除记录失败: {e}")
+                    logger.warning(f"Failed to read deleted records: {e}")
             
             synced_count = 0
             for collection_data in collections_data:
@@ -362,7 +362,7 @@ class DataSyncService:
                     
                     # 检查是否已被删除
                     if collection_id in deleted_collections:
-                        logger.info(f"合集 {collection_id} 已被删除，跳过同步")
+                        logger.info(f"Collection {collection_id} was deleted; skipping sync")
                         continue
                     
                     # 检查合集是否已存在
@@ -374,7 +374,7 @@ class DataSyncService:
                     if existing_collection:
                         # 合集已存在，检查是否需要建立关联关系
                         collection = existing_collection
-                        logger.info(f"合集 {collection_title} 已存在，检查关联关系")
+                        logger.info(f"Collection {collection_title} already exists; checking associations")
                     else:
                         # 创建新合集
                         collection = None
@@ -410,7 +410,7 @@ class DataSyncService:
                                 import shutil
                                 shutil.copy2(legacy_video_path, project_video_path)
                                 video_path = str(project_video_path)
-                                logger.info(f"将合集文件从全局目录迁移到项目目录: {legacy_video_path} -> {project_video_path}")
+                                logger.info(f"Migrated collection file from global directory to project directory: {legacy_video_path} -> {project_video_path}")
                                 break
                     
                     # 如果还是没找到，使用项目内路径（文件可能还未生成）
@@ -435,7 +435,7 @@ class DataSyncService:
                         if str(original_id) in clip_id_mapping:
                             uuid_clip_ids.append(clip_id_mapping[str(original_id)])
                         else:
-                            logger.warning(f"找不到切片ID {original_id} 对应的UUID")
+                            logger.warning(f"Could not find UUID for clip ID {original_id}")
                     
                     # 构建缩略图路径
                     thumbnail_filename = f"{collection_id}_{collection_title}_thumbnail.jpg"
@@ -461,7 +461,7 @@ class DataSyncService:
                         
                         self.db.add(collection)
                         self.db.flush()  # 确保collection有ID
-                        logger.info(f"创建新合集: {collection.id}")
+                        logger.info(f"Created new collection: {collection.id}")
                     else:
                         # 更新现有合集的元数据
                         if not collection.collection_metadata:
@@ -474,7 +474,7 @@ class DataSyncService:
                         })
                         collection.video_path = video_path
                         collection.export_path = video_path  # 设置export_path
-                        logger.info(f"更新现有合集: {collection.id}")
+                        logger.info(f"Updated existing collection: {collection.id}")
                     
                     # 建立合集和切片的关联关系
                     for i, clip_id in enumerate(uuid_clip_ids):
@@ -499,32 +499,32 @@ class DataSyncService:
                                         order_index=i
                                     )
                                     self.db.execute(stmt)
-                                    logger.info(f"建立合集 {collection.id} 和切片 {clip_id} 的关联关系")
+                                    logger.info(f"Created association between collection {collection.id} and clip {clip_id}")
                                 else:
-                                    logger.info(f"合集 {collection.id} 和切片 {clip_id} 的关联关系已存在")
+                                    logger.info(f"Association between collection {collection.id} and clip {clip_id} already exists")
                             else:
-                                logger.warning(f"切片 {clip_id} 不存在，跳过关联")
+                                logger.warning(f"Clip {clip_id} does not exist; skipping association")
                         except Exception as e:
-                            logger.error(f"建立合集和切片关联关系失败: {e}")
+                            logger.error(f"Failed to create collection-clip association: {e}")
                     
                     synced_count += 1
                     
                 except Exception as e:
-                    logger.error(f"同步合集失败: {e}")
+                    logger.error(f"Failed to sync collection: {e}")
                     continue
             
             self.db.commit()
-            logger.info(f"项目 {project_id} 同步了 {synced_count} 个合集")
+            logger.info(f"Project {project_id} synced {synced_count} collections")
             return synced_count
             
         except Exception as e:
-            logger.error(f"同步合集数据失败: {str(e)}")
+            logger.error(f"Failed to sync collection data: {str(e)}")
             return 0
     
     def sync_project_data(self, project_id: str, project_dir: Path) -> Dict[str, Any]:
         """同步项目数据到数据库"""
         try:
-            logger.info(f"开始同步项目数据: {project_id}")
+            logger.info(f"Starting project data sync: {project_id}")
             
             # 同步clips数据
             clips_count = self._sync_clips(project_id, project_dir)
@@ -535,7 +535,7 @@ class DataSyncService:
             # 更新项目统计信息
             self._update_project_stats(project_id, clips_count, collections_count)
             
-            logger.info(f"项目数据同步完成: {project_id}, clips: {clips_count}, collections: {collections_count}")
+            logger.info(f"Project data sync complete: {project_id}, clips: {clips_count}, collections: {collections_count}")
             
             return {
                 "success": True,
@@ -544,14 +544,14 @@ class DataSyncService:
             }
             
         except Exception as e:
-            logger.error(f"同步项目数据失败: {str(e)}")
+            logger.error(f"Failed to sync project data: {str(e)}")
             raise
     
     def _sync_clips(self, project_id: str, project_dir: Path) -> int:
         """同步clips数据"""
         clips_file = project_dir / "step4_titles.json"
         if not clips_file.exists():
-            logger.warning(f"Clips文件不存在: {clips_file}")
+            logger.warning(f"Clips file does not exist: {clips_file}")
             return 0
         
         try:
@@ -567,7 +567,7 @@ class DataSyncService:
                 ).first()
                 
                 if existing_clip:
-                    logger.info(f"Clip已存在，跳过: {clip_data.get('generated_title')}")
+                    logger.info(f"Clip already exists; skipping: {clip_data.get('generated_title')}")
                     continue
                 
                 # 创建新的clip记录
@@ -595,14 +595,14 @@ class DataSyncService:
                 
                 self.db.add(clip)
                 clips_count += 1
-                logger.info(f"创建clip: {clip.title}")
+                logger.info(f"Created clip: {clip.title}")
             
             self.db.commit()
-            logger.info(f"同步了 {clips_count} 个clips")
+            logger.info(f"Synced {clips_count} clips")
             return clips_count
             
         except Exception as e:
-            logger.error(f"同步clips失败: {str(e)}")
+            logger.error(f"Failed to sync clips: {str(e)}")
             self.db.rollback()
             raise
     
@@ -610,7 +610,7 @@ class DataSyncService:
         """同步collections数据到数据库"""
         collections_file = project_dir / "step5_collections.json"
         if not collections_file.exists():
-            logger.warning(f"Collections文件不存在: {collections_file}")
+            logger.warning(f"Collections file does not exist: {collections_file}")
             return 0
         
         try:
@@ -629,7 +629,7 @@ class DataSyncService:
                 ).first()
                 
                 if existing_collection:
-                    logger.info(f"Collection已存在，跳过: {collection_data.get('collection_title')}")
+                    logger.info(f"Collection already exists; skipping: {collection_data.get('collection_title')}")
                     continue
                 
                 # 构建缩略图路径
@@ -656,14 +656,14 @@ class DataSyncService:
                 
                 self.db.add(collection)
                 collections_count += 1
-                logger.info(f"创建collection: {collection.name}")
+                logger.info(f"Created collection: {collection.name}")
             
             self.db.commit()
-            logger.info(f"同步了 {collections_count} 个collections")
+            logger.info(f"Synced {collections_count} collections")
             return collections_count
             
         except Exception as e:
-            logger.error(f"同步collections失败: {str(e)}")
+            logger.error(f"Failed to sync collections: {str(e)}")
             self.db.rollback()
             raise
     
@@ -675,9 +675,9 @@ class DataSyncService:
                 project.total_clips = clips_count
                 project.total_collections = collections_count
                 self.db.commit()
-                logger.info(f"更新项目统计: clips={clips_count}, collections={collections_count}")
+                logger.info(f"Updated project stats: clips={clips_count}, collections={collections_count}")
         except Exception as e:
-            logger.error(f"更新项目统计失败: {str(e)}")
+            logger.error(f"Failed to update project stats: {str(e)}")
     
     def _parse_time(self, time_str: str) -> float:
         """解析时间字符串为秒数"""
@@ -717,7 +717,7 @@ class DataSyncService:
             total_seconds = hours * 3600 + minutes * 60 + seconds + milliseconds / 1000
             return int(total_seconds)
         except Exception as e:
-            logger.error(f"时间转换失败: {time_str}, 错误: {e}")
+            logger.error(f"Failed to convert time '{time_str}': {e}")
             return 0
     
     def _update_project_status_if_completed(self, project_id: str, project_dir: Path):
@@ -742,15 +742,15 @@ class DataSyncService:
                         project.completed_at = datetime.now()
                         
                         self.db.commit()
-                        logger.info(f"项目 {project_id} 状态已更新为已完成，切片数: {project.total_clips}, 合集数: {project.total_collections}")
+                        logger.info(f"Project {project_id} marked as completed (clips: {project.total_clips}, collections: {project.total_collections})")
                         
                     except Exception as e:
-                        logger.error(f"读取step6输出文件失败: {e}")
+                        logger.error(f"Failed to read step6 output file: {e}")
                         # 即使读取失败，也标记为已完成
                         project.status = ProjectStatus.COMPLETED
                         project.completed_at = datetime.now()
                         self.db.commit()
-                        logger.info(f"项目 {project_id} 状态已更新为已完成（无统计信息）")
+                        logger.info(f"Project {project_id} marked as completed (no stats available)")
                         
         except Exception as e:
-            logger.error(f"更新项目状态失败: {e}")
+            logger.error(f"Failed to update project status: {e}")

@@ -126,9 +126,9 @@ class EnhancedProgressService:
             )
             # 测试连接
             self.redis_client.ping()
-            logger.info("Redis连接成功")
+            logger.info("Redis connected")
         except Exception as e:
-            logger.warning(f"Redis连接失败，将使用内存缓存: {e}")
+            logger.warning(f"Redis connection failed; falling back to in-memory cache: {e}")
             self.redis_client = None
     
     def _get_redis_key(self, project_id: str) -> str:
@@ -200,7 +200,7 @@ class EnhancedProgressService:
                         json.dumps(progress_info.to_dict())
                     )
                 except Exception as e:
-                    logger.warning(f"保存进度到Redis失败: {e}")
+                    logger.warning(f"Failed to save progress to Redis: {e}")
             
             # 更新数据库
             self._update_database_progress(progress_info)
@@ -208,11 +208,11 @@ class EnhancedProgressService:
             # 触发回调
             self._trigger_callbacks(progress_info)
             
-            logger.info(f"开始跟踪项目 {project_id} 的进度")
+            logger.info(f"Started tracking progress for project {project_id}")
             return progress_info
             
         except Exception as e:
-            logger.error(f"开始进度跟踪失败: {e}")
+            logger.error(f"Failed to start progress tracking: {e}")
             raise AutoClipsException(
                 message="开始进度跟踪失败",
                 category=ErrorCategory.SYSTEM,
@@ -227,7 +227,7 @@ class EnhancedProgressService:
             # 获取当前进度信息
             progress_info = self.get_progress(project_id)
             if not progress_info:
-                logger.warning(f"项目 {project_id} 的进度信息不存在，创建新的")
+                logger.warning(f"Progress info missing for project {project_id}; creating new entry")
                 progress_info = self.start_progress(project_id, message=message)
             
             # 更新进度信息
@@ -254,7 +254,7 @@ class EnhancedProgressService:
                         json.dumps(progress_info.to_dict())
                     )
                 except Exception as e:
-                    logger.warning(f"更新Redis进度失败: {e}")
+                    logger.warning(f"Failed to update Redis progress: {e}")
             
             # 更新数据库
             self._update_database_progress(progress_info)
@@ -262,11 +262,11 @@ class EnhancedProgressService:
             # 触发回调
             self._trigger_callbacks(progress_info)
             
-            logger.info(f"项目 {project_id} 进度更新: {progress_info.progress}% - {stage.value}")
+            logger.info(f"Project {project_id} progress updated: {progress_info.progress}% - {stage.value}")
             return progress_info
             
         except Exception as e:
-            logger.error(f"更新进度失败: {e}")
+            logger.error(f"Failed to update progress: {e}")
             raise AutoClipsException(
                 message="更新进度失败",
                 category=ErrorCategory.SYSTEM,
@@ -278,7 +278,7 @@ class EnhancedProgressService:
         try:
             progress_info = self.get_progress(project_id)
             if not progress_info:
-                logger.warning(f"项目 {project_id} 的进度信息不存在")
+                logger.warning(f"Progress info missing for project {project_id}")
                 return None
             
             # 更新为完成状态
@@ -301,7 +301,7 @@ class EnhancedProgressService:
                         json.dumps(progress_info.to_dict())
                     )
                 except Exception as e:
-                    logger.warning(f"保存完成状态到Redis失败: {e}")
+                    logger.warning(f"Failed to save completion status to Redis: {e}")
             
             # 更新数据库
             self._update_database_progress(progress_info)
@@ -309,11 +309,11 @@ class EnhancedProgressService:
             # 触发回调
             self._trigger_callbacks(progress_info)
             
-            logger.info(f"项目 {project_id} 处理完成")
+            logger.info(f"Project {project_id} processing completed")
             return progress_info
             
         except Exception as e:
-            logger.error(f"完成进度失败: {e}")
+            logger.error(f"Failed to complete progress: {e}")
             raise AutoClipsException(
                 message="完成进度失败",
                 category=ErrorCategory.SYSTEM,
@@ -325,7 +325,7 @@ class EnhancedProgressService:
         try:
             progress_info = self.get_progress(project_id)
             if not progress_info:
-                logger.warning(f"项目 {project_id} 的进度信息不存在")
+                logger.warning(f"Progress info missing for project {project_id}")
                 return None
             
             # 更新为失败状态
@@ -347,7 +347,7 @@ class EnhancedProgressService:
                         json.dumps(progress_info.to_dict())
                     )
                 except Exception as e:
-                    logger.warning(f"保存失败状态到Redis失败: {e}")
+                    logger.warning(f"Failed to save failure status to Redis: {e}")
             
             # 更新数据库
             self._update_database_progress(progress_info)
@@ -355,11 +355,11 @@ class EnhancedProgressService:
             # 触发回调
             self._trigger_callbacks(progress_info)
             
-            logger.error(f"项目 {project_id} 处理失败: {error_message}")
+            logger.error(f"Project {project_id} processing failed: {error_message}")
             return progress_info
             
         except Exception as e:
-            logger.error(f"标记进度失败失败: {e}")
+            logger.error(f"Failed to mark progress as failed: {e}")
             raise AutoClipsException(
                 message="标记进度失败失败",
                 category=ErrorCategory.SYSTEM,
@@ -383,7 +383,7 @@ class EnhancedProgressService:
                         self.progress_cache[project_id] = progress_info
                         return progress_info
                 except Exception as e:
-                    logger.warning(f"从Redis获取进度失败: {e}")
+                    logger.warning(f"Failed to read progress from Redis: {e}")
             
             # 从数据库获取
             db = SessionLocal()
@@ -412,7 +412,7 @@ class EnhancedProgressService:
             return None
             
         except Exception as e:
-            logger.error(f"获取进度信息失败: {e}")
+            logger.error(f"Failed to get progress info: {e}")
             return None
     
     def _map_project_status_to_stage(self, project_status: str) -> ProgressStage:
@@ -473,7 +473,7 @@ class EnhancedProgressService:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"更新数据库进度失败: {e}")
+            logger.error(f"Failed to update database progress: {e}")
     
     def add_progress_callback(self, callback: Callable[[ProgressInfo], None]):
         """添加进度回调函数"""
@@ -490,7 +490,7 @@ class EnhancedProgressService:
             try:
                 callback(progress_info)
             except Exception as e:
-                logger.error(f"进度回调执行失败: {e}")
+                logger.error(f"Progress callback failed: {e}")
     
     def cleanup_old_progress(self, max_age_hours: int = 24):
         """清理旧的进度信息"""
@@ -520,14 +520,14 @@ class EnhancedProgressService:
                                         self.redis_client.delete(key)
                                         cleaned_count += 1
                         except Exception as e:
-                            logger.warning(f"清理Redis键 {key} 失败: {e}")
+                            logger.warning(f"Failed to clean Redis key {key}: {e}")
                 except Exception as e:
-                    logger.warning(f"清理Redis进度失败: {e}")
+                    logger.warning(f"Failed to clean Redis progress: {e}")
             
-            logger.info(f"清理了 {cleaned_count} 个旧进度记录")
+            logger.info(f"Cleaned {cleaned_count} stale progress records")
             
         except Exception as e:
-            logger.error(f"清理旧进度失败: {e}")
+            logger.error(f"Failed to clean stale progress: {e}")
     
     def get_all_active_progress(self) -> List[ProgressInfo]:
         """获取所有活跃的进度信息"""
@@ -554,14 +554,14 @@ class EnhancedProgressService:
                                     if not any(p.project_id == progress_info.project_id for p in active_progress):
                                         active_progress.append(progress_info)
                         except Exception as e:
-                            logger.warning(f"解析Redis进度数据失败: {e}")
+                            logger.warning(f"Failed to parse Redis progress payload: {e}")
                 except Exception as e:
-                    logger.warning(f"获取Redis进度失败: {e}")
+                    logger.warning(f"Failed to fetch Redis progress: {e}")
             
             return active_progress
             
         except Exception as e:
-            logger.error(f"获取活跃进度失败: {e}")
+            logger.error(f"Failed to get active progress: {e}")
             return []
 
 

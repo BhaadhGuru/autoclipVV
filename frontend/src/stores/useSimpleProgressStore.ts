@@ -62,11 +62,11 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
       }
 
       if (projectIds.length === 0) {
-        console.warn('没有项目ID，跳过轮询')
+        console.warn('No project IDs provided; skipping polling')
         return
       }
 
-      console.log(`开始轮询进度: ${projectIds.join(', ')}`)
+      console.log(`Starting progress polling: ${projectIds.join(', ')}`)
 
       // 立即获取一次
       const fetchSnapshots = async () => {
@@ -82,11 +82,11 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
           
           // 更新状态
           snapshots.forEach(snapshot => {
-            console.log(`更新进度: ${snapshot.project_id} - ${snapshot.stage} (${snapshot.percent}%)`)
+            console.log(`Progress update: ${snapshot.project_id} - ${snapshot.stage} (${snapshot.percent}%)`)
             get().upsert(snapshot)
           })
           
-          console.log(`轮询更新: ${snapshots.length} 个项目`)
+          console.log(`Polling update: ${snapshots.length} project(s)`)
           
           // 如果没有任何进度，或所有项目均已到达终态，则自动停止轮询
           try {
@@ -96,18 +96,18 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
             // 只有当有进度且所有项目都已完成时才停止轮询
             // 如果snapshots.length === 0，说明项目可能还在pending状态，不应该停止轮询
             if (snapshots.length > 0 && allTerminal) {
-              console.log('所有项目已完成，自动停止轮询')
+              console.log('All projects completed; stopping polling automatically')
               get().stopPolling()
             } else if (snapshots.length === 0) {
-              console.log('项目可能还在pending状态，继续轮询等待')
+              console.log('Project may still be pending; continuing to poll')
             }
           } catch (e) {
             // 保护性捕获，避免影响后续轮询逻辑
-            console.warn('检测终态时出现问题，但不影响继续运行:', e)
+            console.warn('Issue checking terminal state; continuing anyway:', e)
           }
           
         } catch (error) {
-          console.error('轮询进度失败:', error)
+          console.error('Failed to poll progress:', error)
         }
       }
 
@@ -135,7 +135,7 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
         pollingInterval: null
       })
       
-      console.log('停止轮询进度')
+      console.log('Stopping progress polling')
     },
 
     // 清除单个项目进度

@@ -141,14 +141,14 @@ export function initSentry(): void {
   if (initialized) return
   if (!DSN) {
     if (import.meta.env.DEV) {
-      console.info('[sentry] 未配置 VITE_PUBLIC_SENTRY_DSN，崩溃上报已禁用')
+      console.info('[sentry] VITE_PUBLIC_SENTRY_DSN is not configured; crash reporting disabled')
     }
     return
   }
   if (!isPackagedDesktop()) return
   if (!isCrashReportsEnabled()) {
     if (import.meta.env.DEV) {
-      console.info('[sentry] 用户已关闭崩溃报告')
+      console.info('[sentry] Crash reporting disabled by user')
     }
     return
   }

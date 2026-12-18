@@ -63,11 +63,11 @@ class OptimizedStorageService:
             
             # 返回相对路径，用于存储在数据库中
             relative_path = f"projects/{self.project_id}/raw/{target_name}"
-            logger.info(f"项目文件已保存: {relative_path}")
+            logger.info(f"Project file saved: {relative_path}")
             return relative_path
             
         except Exception as e:
-            logger.error(f"保存项目文件失败: {e}")
+            logger.error(f"Failed to save project file: {e}")
             raise
     
     def get_project_file_path(self, relative_path: str) -> Path:
@@ -90,11 +90,11 @@ class OptimizedStorageService:
             
             # 返回相对路径
             relative_path = f"projects/{self.project_id}/output/clips/{clip_file}"
-            logger.info(f"切片文件已保存: {relative_path}")
+            logger.info(f"Clip file saved: {relative_path}")
             return relative_path
             
         except Exception as e:
-            logger.error(f"保存切片文件失败: {e}")
+            logger.error(f"Failed to save clip file: {e}")
             raise
     
     def save_clip_metadata(self, clip_data: Dict[str, Any], clip_id: str) -> Clip:
@@ -122,11 +122,11 @@ class OptimizedStorageService:
             self.db.commit()
             self.db.refresh(clip)
             
-            logger.info(f"切片元数据已保存到数据库: {clip_id}")
+            logger.info(f"Clip metadata saved to database: {clip_id}")
             return clip
             
         except Exception as e:
-            logger.error(f"保存切片元数据失败: {e}")
+            logger.error(f"Failed to save clip metadata: {e}")
             self.db.rollback()
             raise
     
@@ -146,11 +146,11 @@ class OptimizedStorageService:
             
             # 返回相对路径
             relative_path = f"projects/{self.project_id}/output/collections/{collection_file}"
-            logger.info(f"合集文件已保存: {relative_path}")
+            logger.info(f"Collection file saved: {relative_path}")
             return relative_path
             
         except Exception as e:
-            logger.error(f"保存合集文件失败: {e}")
+            logger.error(f"Failed to save collection file: {e}")
             raise
     
     def save_collection_metadata(self, collection_data: Dict[str, Any], collection_id: str) -> Collection:
@@ -173,11 +173,11 @@ class OptimizedStorageService:
             self.db.commit()
             self.db.refresh(collection)
             
-            logger.info(f"合集元数据已保存到数据库: {collection_id}")
+            logger.info(f"Collection metadata saved to database: {collection_id}")
             return collection
             
         except Exception as e:
-            logger.error(f"保存合集元数据失败: {e}")
+            logger.error(f"Failed to save collection metadata: {e}")
             self.db.rollback()
             raise
     
@@ -191,11 +191,11 @@ class OptimizedStorageService:
             with open(metadata_file, 'w', encoding='utf-8') as f:
                 json.dump(metadata, f, ensure_ascii=False, indent=2)
             
-            logger.info(f"处理元数据已保存: {metadata_file}")
+            logger.info(f"Processing metadata saved: {metadata_file}")
             return str(metadata_file)
             
         except Exception as e:
-            logger.error(f"保存处理元数据失败: {e}")
+            logger.error(f"Failed to save processing metadata: {e}")
             raise
     
     def get_processing_metadata(self, step: str) -> Optional[Dict[str, Any]]:
@@ -209,7 +209,7 @@ class OptimizedStorageService:
             return None
             
         except Exception as e:
-            logger.error(f"获取处理元数据失败: {e}")
+            logger.error(f"Failed to get processing metadata: {e}")
             return None
     
     # ==================== 数据查询方法 ====================
@@ -243,7 +243,7 @@ class OptimizedStorageService:
             for temp_file in temp_dir.iterdir():
                 if temp_file.is_file():
                     temp_file.unlink()
-                    logger.info(f"清理临时文件: {temp_file}")
+                    logger.info(f"Cleaned temp file: {temp_file}")
     
     def cleanup_old_files(self, keep_days: int = 30):
         """清理旧文件"""
@@ -256,19 +256,19 @@ class OptimizedStorageService:
                 for temp_file in temp_dir.iterdir():
                     if temp_file.is_file() and temp_file.stat().st_mtime < cutoff_date.timestamp():
                         temp_file.unlink()
-                        logger.info(f"清理旧临时文件: {temp_file}")
+                        logger.info(f"Cleaned stale temp file: {temp_file}")
             
-            logger.info(f"清理完成，保留 {keep_days} 天内的文件")
+            logger.info(f"Cleanup complete; retained files within {keep_days} days")
             
         except Exception as e:
-            logger.error(f"清理旧文件失败: {e}")
+            logger.error(f"Failed to clean stale files: {e}")
     
     # ==================== 数据迁移方法 ====================
     
     def migrate_from_old_storage(self, old_project_dir: Path) -> Dict[str, Any]:
         """从旧存储格式迁移数据"""
         try:
-            logger.info(f"开始迁移项目数据: {self.project_id}")
+            logger.info(f"Starting project data migration: {self.project_id}")
             
             migrated_files = []
             migrated_metadata = []
@@ -313,7 +313,7 @@ class OptimizedStorageService:
                             shutil.copy2(collection_file, target_path)
                             migrated_files.append(f"projects/{self.project_id}/output/collections/{collection_file.name}")
             
-            logger.info(f"数据迁移完成: {len(migrated_files)} 个文件, {len(migrated_metadata)} 个元数据")
+            logger.info(f"Data migration complete: {len(migrated_files)} files, {len(migrated_metadata)} metadata files")
             
             return {
                 "success": True,
@@ -322,7 +322,7 @@ class OptimizedStorageService:
             }
             
         except Exception as e:
-            logger.error(f"数据迁移失败: {e}")
+            logger.error(f"Data migration failed: {e}")
             return {
                 "success": False,
                 "error": str(e)

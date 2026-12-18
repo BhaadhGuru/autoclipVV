@@ -65,7 +65,7 @@ export function ClipExportDialog({ open, onClose, projectId, clipId }: Props) {
           options={[{ value: 'on', label: t("显示") }, { value: 'off', label: t("不要") }]} />
       </Row>
       {exporting && <div style={{ marginTop: 16 }}><ProgressLine percent={percent} /></div>}
-      {error && <p style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>{error}</p>}
+      {error && <p style={{ marginTop: 12, color: 'var(--ac-error)', fontSize: 13 }}>{t(error)}</p>}
       {result && (
         <p style={{ marginTop: 12, color: 'var(--ac-sub)', fontSize: 13 }}>
           {t("已完成")}{result.warnings?.length ? ` · ${result.warnings.join('；')}` : ''}

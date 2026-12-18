@@ -6,7 +6,7 @@
 
 # AutoClip
 
-### Turn any video, link, or live stream into ready-to-post clips.
+### Turn any video, link, or live stream into ready-to-post clips
 
 **The open-source OpusClip alternative** — local-first AI clipping for **podcasts, interviews, and gaming streams** with smart reframing, captions, covers, titles, and built-in **MCP for AI agents**. Zero subscriptions, no paywall.
 
@@ -341,7 +341,6 @@ Keep the original `.whl` filename when installing offline (do not shorten or ren
 To build a local MCPB bundle without publishing, run `python scripts/pack_mcpb.py` (never run `smithery mcp publish` automatically).
 
 </details>
-
 
 ### 3. Docker / Web
 

@@ -92,17 +92,17 @@ class ProjectConfigManager:
                 with open(self.config_path, 'r', encoding='utf-8') as f:
                     config = yaml.safe_load(f)
                     if config is None:
-                        logger.warning(f"配置文件为空: {self.config_path}")
+                        logger.warning(f"Config file is empty: {self.config_path}")
                         return {}
                     return config
             except yaml.YAMLError as e:
-                logger.error(f"YAML解析错误: {self.config_path}, 错误: {e}")
+                logger.error(f"YAML parse error in {self.config_path}: {e}")
                 return {}
             except FileNotFoundError as e:
-                logger.error(f"配置文件不存在: {self.config_path}, 错误: {e}")
+                logger.error(f"Config file not found: {self.config_path}, error: {e}")
                 return {}
             except Exception as e:
-                logger.error(f"加载项目配置失败: {self.config_path}, 错误: {e}")
+                logger.error(f"Failed to load project config {self.config_path}: {e}")
                 return {}
         return {}
     
@@ -115,9 +115,9 @@ class ProjectConfigManager:
             with open(self.config_path, 'w', encoding='utf-8') as f:
                 yaml.dump(self.config, f, default_flow_style=False, allow_unicode=True)
             
-            logger.info(f"配置已保存: {self.config_path}")
+            logger.info(f"Config saved: {self.config_path}")
         except Exception as e:
-            logger.error(f"保存项目配置失败: {self.config_path}, 错误: {e}")
+            logger.error(f"Failed to save project config {self.config_path}: {e}")
             raise
     
     def get_prompt_files(self, project_type: str = "default", language: str = "zh") -> Dict[str, Path]:
@@ -150,7 +150,7 @@ class ProjectConfigManager:
                     custom_file = Path(custom_path)
                     if custom_file.exists():
                         base_prompts[key] = custom_file
-                        logger.info(f"使用自定义prompt: {key} -> {custom_path}")
+                        logger.info(f"Using custom prompt: {key} -> {custom_path}")
         
         # 检查项目类型特定的prompt文件
         type_prompt_dir = self.prompt_dir / project_type
@@ -159,17 +159,24 @@ class ProjectConfigManager:
                 type_specific_prompt = type_prompt_dir / f"{key}.txt"
                 if type_specific_prompt.exists():
                     base_prompts[key] = type_specific_prompt
-                    logger.info(f"使用项目类型特定prompt: {key} -> {type_specific_prompt}")
+                    logger.info(f"Using project-type prompt: {key} -> {type_specific_prompt}")
         
         # 检查多语言prompt文件
         if language != "zh":
             lang_prompt_dir = self.prompt_dir / "languages" / language
-            if lang_prompt_dir.exists():
-                for key in base_prompts:
-                    lang_specific_prompt = lang_prompt_dir / f"{key}.txt"
-                    if lang_specific_prompt.exists():
-                        base_prompts[key] = lang_specific_prompt
-                        logger.info(f"使用多语言prompt: {key} -> {lang_specific_prompt}")
+            en_category_dir = self.prompt_dir / "en" / project_type
+            en_default_dir = self.prompt_dir / "en"
+            for key in base_prompts:
+                candidates = [
+                    lang_prompt_dir / f"{key}.txt",
+                    en_category_dir / f"{key}.txt",
+                    en_default_dir / f"{key}.txt",
+                ]
+                for candidate in candidates:
+                    if candidate.exists():
+                        base_prompts[key] = candidate
+                        logger.info(f"Using localized prompt: {key} -> {candidate}")
+                        break
         
         # 验证所有prompt文件是否存在
         missing_prompts = []
@@ -178,7 +185,7 @@ class ProjectConfigManager:
                 missing_prompts.append(f"{key}: {path}")
         
         if missing_prompts:
-            logger.warning(f"缺少prompt文件: {missing_prompts}")
+            logger.warning(f"Missing prompt files: {missing_prompts}")
         
         return base_prompts
     
@@ -272,10 +279,10 @@ class ProjectConfigManager:
             with open(backup_path, 'w', encoding='utf-8') as f:
                 yaml.dump(self.config, f, default_flow_style=False, allow_unicode=True)
             
-            logger.info(f"配置已备份到: {backup_path}")
+            logger.info(f"Config backed up to: {backup_path}")
             return backup_path
         except Exception as e:
-            logger.error(f"配置备份失败: {e}")
+            logger.error(f"Config backup failed: {e}")
             raise
     
     def restore_config(self, backup_path: Path) -> bool:
@@ -294,10 +301,10 @@ class ProjectConfigManager:
             self.config = backup_config
             self._save_config()
             
-            logger.info(f"配置已从备份恢复: {backup_path}")
+            logger.info(f"Config restored from backup: {backup_path}")
             return True
         except Exception as e:
-            logger.error(f"配置恢复失败: {e}")
+            logger.error(f"Config restore failed: {e}")
             return False
     
     def export_config(self) -> Dict[str, Any]:
@@ -340,7 +347,7 @@ class ProjectConfigManager:
             finally:
                 db.close()
         except Exception as e:
-            logger.warning(f"无法从数据库获取项目配置: {e}")
+            logger.warning(f"Failed to fetch project config from database: {e}")
         
         # 回退到本地配置文件
         return self.config

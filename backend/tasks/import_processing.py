@@ -149,7 +149,7 @@ def _record_import_failure(
             meta["last_error_code"] = error_code
         project_service.update(project_id, project_metadata=meta)
     except Exception:
-        logger.warning("写入导入失败原因失败: %s", project_id, exc_info=True)
+        logger.warning("Failed to write import failure reason: %s", project_id, exc_info=True)
 
 
 def _fail_import(
@@ -167,7 +167,7 @@ def _fail_import(
     _record_import_failure(project_service, project_id, error, error_code=error_code)
     exc_cls = classify_import_failure(error, error_code)
     logger.error(
-        "导入失败分类: kind=%s exc=%s code=%s project=%s",
+        "Import failure classified: kind=%s exc=%s code=%s project=%s",
         exc_cls.kind,
         exc_cls.__name__,
         error_code or "-",
@@ -196,7 +196,7 @@ def import_subtitle_failure(speech_error: Optional[str | CloudTranscriptionError
             return failure_from_speech_error(speech_error)
         return missing_subtitle_failure()
     except Exception:
-        logger.warning("构造字幕失败说明失败", exc_info=True)
+        logger.warning("Failed to build subtitle failure explanation", exc_info=True)
         return PipelineFailure(
             "SUBTITLE",
             "没有字幕可分析：视频不带字幕，这次也没有生成可用字幕。",
@@ -207,7 +207,7 @@ def import_subtitle_failure(speech_error: Optional[str | CloudTranscriptionError
 
 def _generate_import_subtitle(task, project_id: str, video_path: str):
     """转写字幕。不持有数据库会话：Whisper 可能跑很久。返回 (srt_path, speech_error)。"""
-    logger.info(f"开始为项目 {project_id} 生成字幕...")
+    logger.info(f"Starting subtitle generation for project {project_id}...")
     task.update_state(state='PROGRESS', meta={'progress': 40, 'message': '生成字幕...'})
     speech_error = None
     speech_config = None
@@ -228,7 +228,7 @@ def _generate_import_subtitle(task, project_id: str, video_path: str):
                 speech_config.whisper_config.model_name = models.transcription.model
             speech_config.enable_fallback = False
 
-        logger.info(f"使用语音转写配置 - 方法: {speech_config.method}")
+        logger.info(f"Using speech recognition config - method: {speech_config.method}")
 
         if models and models.transcription and models.transcription.provider in {"cloud", "sensevoice_local"}:
             generated_subtitle = generate_subtitle_for_video(
@@ -242,7 +242,7 @@ def _generate_import_subtitle(task, project_id: str, video_path: str):
             enable_speaker_diarization = speech_config.whisper_config.enable_speaker_diarization
             timeout = speech_config.whisper_config.timeout
 
-            logger.info(f"Whisper配置 - 模型: {model}, 语言: {language}, 时间戳: {enable_timestamps}")
+            logger.info(f"Whisper config - model: {model}, language: {language}, timestamps: {enable_timestamps}")
 
             generated_subtitle = generate_subtitle_for_video(
                 Path(video_path),
@@ -255,7 +255,7 @@ def _generate_import_subtitle(task, project_id: str, video_path: str):
                 timeout=timeout
             )
         else:
-            logger.info(f"使用API服务 - {speech_config.method}")
+            logger.info(f"Using API service - {speech_config.method}")
 
             if speech_config.method == "openai_api":
                 api_config = speech_config.openai_config
@@ -280,18 +280,18 @@ def _generate_import_subtitle(task, project_id: str, video_path: str):
             )
 
         srt_path = str(generated_subtitle)
-        logger.info(f"语音转写成功: {srt_path}")
+        logger.info(f"Speech transcription succeeded: {srt_path}")
     except CloudTranscriptionError as error:
         # Keep provider identity across this legacy boundary; do not infer local ASR from text.
-        logger.warning("云端转写失败: %s", error)
+        logger.warning("Cloud transcription failed: %s", error)
         return None, error
     except Exception as e:
-        logger.error(f"语音转写失败: {str(e)}")
+        logger.error(f"Speech transcription failed: {str(e)}")
         speech_error = str(e)
 
         if speech_config is not None and speech_config.enable_fallback and speech_config.fallback_method != speech_config.method:
             try:
-                logger.info(f"尝试回退方法: {speech_config.fallback_method}")
+                logger.info(f"Trying fallback method: {speech_config.fallback_method}")
                 from backend.utils.speech_recognizer import generate_subtitle_for_video, configured_whisper_model
 
                 if speech_config.fallback_method == "whisper_local":
@@ -310,9 +310,9 @@ def _generate_import_subtitle(task, project_id: str, video_path: str):
 
                 srt_path = str(generated_subtitle)
                 speech_error = None
-                logger.info(f"回退方法成功: {srt_path}")
+                logger.info(f"Fallback method succeeded: {srt_path}")
             except Exception as fallback_error:
-                logger.error(f"回退方法也失败: {str(fallback_error)}")
+                logger.error(f"Fallback method also failed: {str(fallback_error)}")
                 speech_error = str(fallback_error)
                 srt_path = None
         else:
@@ -330,7 +330,7 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
         srt_file_path: 字幕文件路径（可选）
     """
     try:
-        logger.info(f"开始处理导入任务: {project_id}")
+        logger.info(f"Starting import task: {project_id}")
 
         # 会话只包住查重和缩略图。转写可能很久，不能占着连接。
         with session_scope() as db:
@@ -344,7 +344,7 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
             ).first()
 
             if existing_task and existing_task.celery_task_id != self.request.id:
-                logger.warning(f"项目 {project_id} 已有处理任务在运行 (任务ID: {existing_task.celery_task_id})，跳过重复处理")
+                logger.warning(f"Project {project_id} already has a running task (task ID: {existing_task.celery_task_id}); skipping duplicate")
                 return {
                     'success': False,
                     'error': '项目正在处理中，避免重复处理',
@@ -353,12 +353,12 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
 
             self.update_state(state='PROGRESS', meta={'progress': 10, 'message': '开始处理...'})
 
-            logger.info(f"检查项目 {project_id} 缩略图...")
+            logger.info(f"Checking thumbnail for project {project_id}...")
             self.update_state(state='PROGRESS', meta={'progress': 20, 'message': '检查缩略图...'})
 
             project = project_service.get(project_id)
             if project and not project.thumbnail:
-                logger.info(f"项目 {project_id} 没有缩略图，开始生成...")
+                logger.info(f"Project {project_id} has no thumbnail; generating...")
                 self.update_state(state='PROGRESS', meta={'progress': 25, 'message': '生成缩略图...'})
 
                 try:
@@ -366,13 +366,13 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
                     if thumbnail_data:
                         project.thumbnail = thumbnail_data
                         db.commit()
-                        logger.info(f"项目 {project_id} 缩略图生成并保存成功")
+                        logger.info(f"Thumbnail generated and saved for project {project_id}")
                     else:
-                        logger.warning(f"项目 {project_id} 缩略图生成失败")
+                        logger.warning(f"Failed to generate thumbnail for project {project_id}")
                 except Exception as e:
-                    logger.error(f"生成项目缩略图时发生错误: {e}")
+                    logger.error(f"Error generating project thumbnail: {e}")
             else:
-                logger.info(f"项目 {project_id} 已有缩略图，跳过生成")
+                logger.info(f"Project {project_id} already has thumbnail; skipping generation")
 
         speech_error = None
         srt_path = srt_file_path
@@ -386,7 +386,7 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
         if not srt_path:
             srt_path, speech_error = _generate_import_subtitle(self, project_id, video_path)
 
-        logger.info(f"更新项目 {project_id} 状态为处理中...")
+        logger.info(f"Updating project {project_id} status to processing...")
         self.update_state(state='PROGRESS', meta={'progress': 80, 'message': '启动处理流程...'})
 
         with session_scope() as db:
@@ -401,18 +401,18 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
                         input_srt_path=srt_path
                     )
                 except Exception as e:
-                    logger.error(f"启动项目 {project_id} 处理失败: {str(e)}")
+                    logger.error(f"Failed to start processing for project {project_id}: {str(e)}")
                     _fail_import(project_service, project_id, str(e))
                 else:
                     if task_result['success']:
-                        logger.info(f"项目 {project_id} 处理任务已启动，Celery任务ID: {task_result['task_id']}")
+                        logger.info(f"Processing task started for project {project_id}, Celery task ID: {task_result['task_id']}")
                         self.update_state(state='PROGRESS', meta={'progress': 100, 'message': '处理流程已启动'})
                     else:
-                        logger.error(f"Celery任务提交失败: {task_result['error']}")
+                        logger.error(f"Celery task submission failed: {task_result['error']}")
                         _fail_import(project_service, project_id, task_result['error'])
             else:
                 failure = import_subtitle_failure(speech_error)
-                logger.error("导入没有可用字幕: %s (%s)", failure.user_message(), failure.code)
+                logger.error("Import has no usable subtitles: %s (%s)", failure.user_message(), failure.code)
                 _fail_import(
                     project_service,
                     project_id,
@@ -420,7 +420,7 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
                     error_code=failure.code,
                 )
 
-        logger.info(f"导入任务完成: {project_id}")
+        logger.info(f"Import task completed: {project_id}")
         return {
             'status': 'completed',
             'project_id': project_id,
@@ -430,7 +430,7 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
     except ImportProcessingError:
         raise
     except Exception as e:
-        logger.error(f"导入任务失败: {project_id}, 错误: {e}")
+        logger.error(f"Import task failed: {project_id}, error: {e}")
 
         # 预期失败已经记过原因。这里只兜底未预料的异常，仍然不要手动写 FAILURE。
         try:
@@ -438,5 +438,5 @@ def process_import_task(self, project_id: str, video_path: str, srt_file_path: O
                 project_service = ProjectService(failure_db)
                 _record_import_failure(project_service, project_id, str(e))
         except Exception:
-            logger.warning("导入任务失败后更新项目状态失败: %s", project_id, exc_info=True)
+            logger.warning("Failed to update project status after import task failure: %s", project_id, exc_info=True)
         raise

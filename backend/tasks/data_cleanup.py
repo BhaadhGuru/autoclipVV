@@ -34,7 +34,7 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
     Returns:
         清理结果
     """
-    logger.info(f"开始清理过期数据，保留天数: {days}")
+    logger.info(f"Starting expired data cleanup, retention days: {days}")
     
     try:
         # 创建数据库会话
@@ -55,7 +55,7 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
                 task_repo = TaskRepository(db)
                 tasks_cleaned = task_repo.cleanup_old_tasks(days)
                 cleanup_results['tasks_cleaned'] = tasks_cleaned
-                logger.info(f"清理了 {tasks_cleaned} 个过期任务")
+                logger.info(f"Cleaned {tasks_cleaned} expired tasks")
             except Exception as e:
                 error_msg = f"清理任务失败: {str(e)}"
                 logger.error(error_msg)
@@ -65,7 +65,7 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
             try:
                 projects_cleaned = _cleanup_expired_projects(db, days)
                 cleanup_results['projects_cleaned'] = projects_cleaned
-                logger.info(f"清理了 {projects_cleaned} 个过期项目")
+                logger.info(f"Cleaned {projects_cleaned} expired projects")
             except Exception as e:
                 error_msg = f"清理项目失败: {str(e)}"
                 logger.error(error_msg)
@@ -75,7 +75,7 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
             try:
                 files_cleaned = _cleanup_orphaned_files()
                 cleanup_results['files_cleaned'] = files_cleaned
-                logger.info(f"清理了 {files_cleaned} 个孤立文件")
+                logger.info(f"Cleaned {files_cleaned} orphaned files")
             except Exception as e:
                 error_msg = f"清理文件失败: {str(e)}"
                 logger.error(error_msg)
@@ -85,7 +85,7 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
             try:
                 temp_files_cleaned = _cleanup_temp_files()
                 cleanup_results['temp_files_cleaned'] = temp_files_cleaned
-                logger.info(f"清理了 {temp_files_cleaned} 个临时文件")
+                logger.info(f"Cleaned {temp_files_cleaned} temp files")
             except Exception as e:
                 error_msg = f"清理临时文件失败: {str(e)}"
                 logger.error(error_msg)
@@ -99,14 +99,14 @@ def cleanup_expired_data(self, days: int = 30) -> Dict[str, Any]:
                 cleanup_results.get('temp_files_cleaned', 0)
             )
             
-            logger.info(f"数据清理完成，共清理 {cleanup_results['total_cleaned']} 项数据")
+            logger.info(f"Data cleanup complete; cleaned {cleanup_results['total_cleaned']} items total")
             return cleanup_results
             
         finally:
             db.close()
             
     except Exception as e:
-        logger.error(f"清理过期数据失败，错误: {e}")
+        logger.error(f"Failed to clean expired data, error: {e}")
         raise
 
 
@@ -126,9 +126,9 @@ def _cleanup_expired_projects(db: SessionLocal, days: int) -> int:
             # 删除项目相关数据
             _delete_project_data(db, project.id)
             cleaned_count += 1
-            logger.info(f"清理过期项目: {project.id}")
+            logger.info(f"Cleaning expired project: {project.id}")
         except Exception as e:
-            logger.error(f"清理项目 {project.id} 失败: {e}")
+            logger.error(f"Failed to clean project {project.id}: {e}")
     
     return cleaned_count
 
@@ -157,7 +157,7 @@ def _delete_project_data(db: SessionLocal, project_id: str):
         from ..services.simple_progress import clear_progress
         clear_progress(project_id)
     except Exception as e:
-        logger.warning(f"清理进度数据失败: {e}")
+        logger.warning(f"Failed to clean progress data: {e}")
     
     db.commit()
 
@@ -182,7 +182,7 @@ def _cleanup_orphaned_files() -> int:
                     if not project_dir.name.startswith('.'):
                         shutil.rmtree(project_dir)
                         cleaned_count += 1
-                        logger.info(f"清理孤立项目目录: {project_dir.name}")
+                        logger.info(f"Cleaning orphaned project directory: {project_dir.name}")
         
         # 清理孤立的输出文件
         output_dir = Path("data/output")
@@ -201,10 +201,10 @@ def _cleanup_orphaned_files() -> int:
                     if is_orphaned:
                         file_path.unlink()
                         cleaned_count += 1
-                        logger.info(f"清理孤立输出文件: {file_path}")
+                        logger.info(f"Cleaning orphaned output file: {file_path}")
         
     except Exception as e:
-        logger.error(f"清理孤立文件失败: {e}")
+        logger.error(f"Failed to clean orphaned file: {e}")
     
     return cleaned_count
 
@@ -223,7 +223,7 @@ def _cleanup_temp_files() -> int:
                     if file_age > timedelta(hours=1):
                         file_path.unlink()
                         cleaned_count += 1
-                        logger.info(f"清理临时文件: {file_path}")
+                        logger.info(f"Cleaning temp file: {file_path}")
         
         # 清理处理中间文件
         projects_dir = Path("data/projects")
@@ -239,10 +239,10 @@ def _cleanup_temp_files() -> int:
                                 if file_age > timedelta(hours=24):
                                     file_path.unlink()
                                     cleaned_count += 1
-                                    logger.info(f"清理处理中间文件: {file_path}")
+                                    logger.info(f"Cleaning intermediate processing file: {file_path}")
         
     except Exception as e:
-        logger.error(f"清理临时文件失败: {e}")
+        logger.error(f"Failed to clean temp file: {e}")
     
     return cleaned_count
 
@@ -255,7 +255,7 @@ def check_data_consistency(self) -> Dict[str, Any]:
     Returns:
         一致性检查结果
     """
-    logger.info("开始数据一致性检查")
+    logger.info("Starting data consistency check")
     
     try:
         # 创建数据库会话
@@ -339,7 +339,7 @@ def check_data_consistency(self) -> Dict[str, Any]:
             db.close()
             
     except Exception as e:
-        logger.error(f"数据一致性检查失败，错误: {e}")
+        logger.error(f"Data consistency check failed, error: {e}")
         raise
 
 
@@ -351,7 +351,7 @@ def cleanup_orphaned_data(self) -> Dict[str, Any]:
     Returns:
         清理结果
     """
-    logger.info("开始清理孤立数据")
+    logger.info("Starting orphaned data cleanup")
     
     try:
         # 创建数据库会话
@@ -377,7 +377,7 @@ def cleanup_orphaned_data(self) -> Dict[str, Any]:
             for task in orphaned_tasks:
                 db.delete(task)
                 cleanup_results['orphaned_tasks_cleaned'] += 1
-                logger.info(f"清理孤立任务: {task.id}")
+                logger.info(f"Cleaning orphaned task: {task.id}")
             
             # 2. 清理孤立切片
             orphaned_clips = db.query(Clip).filter(
@@ -387,7 +387,7 @@ def cleanup_orphaned_data(self) -> Dict[str, Any]:
             for clip in orphaned_clips:
                 db.delete(clip)
                 cleanup_results['orphaned_clips_cleaned'] += 1
-                logger.info(f"清理孤立切片: {clip.id}")
+                logger.info(f"Cleaning orphaned clip: {clip.id}")
             
             # 3. 清理孤立合集
             orphaned_collections = db.query(Collection).filter(
@@ -397,7 +397,7 @@ def cleanup_orphaned_data(self) -> Dict[str, Any]:
             for collection in orphaned_collections:
                 db.delete(collection)
                 cleanup_results['orphaned_collections_cleaned'] += 1
-                logger.info(f"清理孤立合集: {collection.id}")
+                logger.info(f"Cleaning orphaned collection: {collection.id}")
             
             # 4. 清理孤立文件
             cleanup_results['orphaned_files_cleaned'] = _cleanup_orphaned_files()
@@ -414,12 +414,12 @@ def cleanup_orphaned_data(self) -> Dict[str, Any]:
             cleanup_results['total_cleaned'] = total_cleaned
             cleanup_results['success'] = True
             
-            logger.info(f"孤立数据清理完成，共清理 {total_cleaned} 项数据")
+            logger.info(f"Orphaned data cleanup complete; cleaned {total_cleaned} items total")
             return cleanup_results
             
         finally:
             db.close()
             
     except Exception as e:
-        logger.error(f"清理孤立数据失败，错误: {e}")
+        logger.error(f"Orphaned data cleanup failed, error: {e}")
         raise

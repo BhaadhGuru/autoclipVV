@@ -83,7 +83,7 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
     # 记录异常详情。校验错误的 str() 会带上被截断的 input，密钥尾巴要先抹掉。
     from backend.core.log_redaction import redact_text
     logger.error(
-        "未处理的异常: %s: %s",
+        "Unhandled exception: %s: %s",
         type(exc).__name__,
         redact_text(str(exc)),
         extra={

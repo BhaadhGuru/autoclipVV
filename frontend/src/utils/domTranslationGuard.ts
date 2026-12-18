@@ -39,7 +39,7 @@ export function installDomTranslationGuard(): void {
   Node.prototype.removeChild = function removeChild<T extends Node>(this: Node, child: T): T {
     if (child.parentNode !== this) {
       if (import.meta.env.DEV) {
-        console.warn('[dom-guard] removeChild 跳过：节点已被页面翻译等外部脚本移动', child)
+        console.warn('[dom-guard] Skipping removeChild: node was moved by an external script such as page translation', child)
       }
       return child
     }
@@ -54,7 +54,7 @@ export function installDomTranslationGuard(): void {
   ): T {
     if (referenceNode && referenceNode.parentNode !== this) {
       if (import.meta.env.DEV) {
-        console.warn('[dom-guard] insertBefore 参考节点已被移动，改为追加到末尾', referenceNode)
+        console.warn('[dom-guard] insertBefore reference node was moved; appending to end instead', referenceNode)
       }
       return originalInsertBefore.call(this, newNode, null) as T
     }

@@ -26,6 +26,11 @@ _SUBTITLE_TRANSLATION_PROMPT = (
     '不要合并、拆分或增删条目，不添加事实。'
     '只返回 {"title":"...","cues":[{"n":1,"text":"..."}]}。'
 )
+_SUBTITLE_TRANSLATION_PROMPT_EN = (
+    'Translate title and cues into the target language specified by "language". '
+    'cues are numbered with n; translate item by item without merging, splitting, adding, or omitting entries, and do not invent facts. '
+    'Return only {"title":"...","cues":[{"n":1,"text":"..."}]}.'
+)
 
 
 def _mask_captions(graph, band):
@@ -114,6 +119,7 @@ def _apply_cue_translation(hook, entries, title, aligned):
 def _translate_hook_and_cues(language, hook, entries, warnings):
     """Translate by cue number. One retry within a bounded budget, then source text fills any gap."""
     from backend.core.job_budget import JobDurationExceeded, budget_expired, clip_step_budget
+    from backend.core.output_language import is_zh
 
     payload = [{'n': index, 'text': entry.get('text', '')} for index, entry in enumerate(entries, start=1)]
     source_count = len(entries)
@@ -121,8 +127,9 @@ def _translate_hook_and_cues(language, hook, entries, warnings):
     try:
         with clip_step_budget(300):
             for _ in range(2):
+                translation_prompt = _SUBTITLE_TRANSLATION_PROMPT if is_zh(language) else _SUBTITLE_TRANSLATION_PROMPT_EN
                 title, aligned, returned = _parse_translated_cues(text_json(
-                    _SUBTITLE_TRANSLATION_PROMPT, {'language': language, 'title': hook, 'cues': payload},
+                    translation_prompt, {'language': language, 'title': hook, 'cues': payload},
                 ), source_count)
                 if len(aligned) == source_count and returned == source_count:
                     return _apply_cue_translation(hook, entries, title, aligned)

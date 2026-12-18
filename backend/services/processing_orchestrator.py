@@ -27,12 +27,12 @@ try:
     from backend.pipeline.step4_title import run_step4_title
     from backend.pipeline.step5_clustering import run_step5_clustering
     from backend.pipeline.step6_video import run_step6_video
-    logger.info("流水线模块导入成功")
+    logger.info("Pipeline modules imported successfully")
 except ImportError as e:
-    logger.warning(f"无法导入流水线模块: {e}")
+    logger.warning(f"Failed to import pipeline modules: {e}")
     # 定义占位符函数
     def run_step1_outline(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         srt_path = kwargs.get('srt_path')
         output_path = kwargs.get('output_path')
@@ -56,7 +56,7 @@ except ImportError as e:
         return {"status": "skipped", "message": "流水线模块未正确导入"}
     
     def run_step2_timeline(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         output_path = kwargs.get('output_path')
         if output_path:
@@ -80,7 +80,7 @@ except ImportError as e:
         return {"status": "skipped", "message": "流水线模块未正确导入"}
     
     def run_step3_scoring(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         output_path = kwargs.get('output_path')
         if output_path:
@@ -103,7 +103,7 @@ except ImportError as e:
         return {"status": "skipped", "message": "流水线模块未正确导入"}
     
     def run_step4_title(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         output_path = kwargs.get('output_path')
         if output_path:
@@ -126,7 +126,7 @@ except ImportError as e:
         return {"status": "skipped", "message": "流水线模块未正确导入"}
     
     def run_step5_clustering(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         output_path = kwargs.get('output_path')
         if output_path:
@@ -149,7 +149,7 @@ except ImportError as e:
         return {"status": "skipped", "message": "流水线模块未正确导入"}
     
     def run_step6_video(**kwargs): 
-        logger.warning("流水线模块未正确导入，使用占位符函数")
+        logger.warning("Pipeline modules not properly imported; using placeholder function")
         # 生成模拟输出
         output_path = kwargs.get('output_path')
         if output_path:
@@ -222,7 +222,7 @@ class ProcessingOrchestrator:
             步骤执行结果
         """
         step_name = step.value
-        logger.info(f"开始执行步骤: {step_name}")
+        logger.info(f"Starting step: {step_name}")
 
         # Unit tests patch PipelineAdapter at module scope. When patched, delegate
         # directly so the mock controls the step result.
@@ -265,7 +265,7 @@ class ProcessingOrchestrator:
             result = step_func(**adapted_params)
             
             execution_time = time.perf_counter() - start_time
-            logger.info(f"步骤 {step_name} 执行完成，耗时: {execution_time:.4f}秒")
+            logger.info(f"Step {step_name} completed in {execution_time:.4f}s")
             
             # 记录步骤执行信息
             self.step_timings[step_name] = {
@@ -292,7 +292,7 @@ class ProcessingOrchestrator:
             
         except Exception as e:
             execution_time = time.perf_counter() - start_time if 'start_time' in locals() else 0
-            logger.error(f"步骤 {step_name} 执行失败: {e}")
+            logger.error(f"Step {step_name} failed: {e}")
             
             # 更新步骤状态为失败
             self._update_step_status(step, "failed", execution_time=execution_time, error=str(e))
@@ -321,9 +321,9 @@ class ProcessingOrchestrator:
                 ProcessingStep.STEP5_CLUSTERING,
                 ProcessingStep.STEP6_VIDEO
             ]
-            logger.info(f"开始执行项目 {self.project_id} 的完整流水线")
+            logger.info(f"Starting full pipeline for project {self.project_id}")
         else:
-            logger.info(f"开始执行项目 {self.project_id} 的子集流水线: {[step.value for step in steps_to_execute]}")
+            logger.info(f"Starting subset pipeline for project {self.project_id}: {[step.value for step in steps_to_execute]}")
         
         # 验证前置条件
         errors = self.adapter.validate_pipeline_prerequisites()
@@ -344,7 +344,7 @@ class ProcessingOrchestrator:
         try:
             for i, step in enumerate(steps_to_execute):
                 step_number = self._get_step_number(step)
-                logger.info(f"执行步骤 {i+1}/{total_steps}: {step.value}")
+                logger.info(f"Executing step {i+1}/{total_steps}: {step.value}")
                 
                 if step == ProcessingStep.STEP1_OUTLINE:
                     step_result = self.execute_step(step, srt_path=srt_path)
@@ -363,7 +363,7 @@ class ProcessingOrchestrator:
             # 更新任务状态为完成
             self._update_task_status(TaskStatus.COMPLETED, progress=100)
             
-            logger.info(f"项目 {self.project_id} 流水线执行完成")
+            logger.info(f"Pipeline execution completed for project {self.project_id}")
             return {
                 "status": "completed",
                 "project_id": self.project_id,
@@ -373,7 +373,7 @@ class ProcessingOrchestrator:
             }
             
         except Exception as e:
-            logger.error(f"流水线执行失败: {e}")
+            logger.error(f"Pipeline execution failed: {e}")
             self._update_task_status(TaskStatus.FAILED, error_message=str(e))
             raise
     
@@ -387,7 +387,7 @@ class ProcessingOrchestrator:
             "execution_time": execution_time,
             "error": error
         }
-        logger.debug(f"步骤 {step_name} 状态更新: {status}")
+        logger.debug(f"Step {step_name} status update: {status}")
     
     def _update_task_status(self, status: TaskStatus, progress: Optional[float] = None, 
                            error_message: Optional[str] = None, result: Optional[Dict] = None,
@@ -406,13 +406,13 @@ class ProcessingOrchestrator:
             self.db.commit()
             self.db.refresh(task)
         else:
-            logger.warning("任务不存在，无法更新状态: %s", self.task_id)
+            logger.warning("Task does not exist; cannot update status: %s", self.task_id)
         
         # 更新项目状态
         if current_step is not None:
             self._update_project_status(current_step, progress)
         
-        logger.info(f"任务 {self.task_id} 状态更新为: {status.value}, 进度: {progress}%, 步骤: {current_step}")
+        logger.info(f"Task {self.task_id} status updated: {status.value}, progress: {progress}%, step: {current_step}")
         
         # 发送WebSocket实时进度更新
         self._send_realtime_progress_update(status, progress, error_message, current_step)
@@ -439,13 +439,13 @@ class ProcessingOrchestrator:
                     
                     project_service.update(self.project_id, **update_data)
                     db.commit()
-                    logger.info(f"项目 {self.project_id} 状态已更新: 步骤 {current_step}/6, 进度 {progress}%")
+                    logger.info(f"Project {self.project_id} status updated: step {current_step}/6, progress {progress}%")
                 else:
-                    logger.warning(f"项目 {self.project_id} 不存在")
+                    logger.warning(f"Project {self.project_id} does not exist")
             finally:
                 db.close()
         except Exception as e:
-            logger.error(f"更新项目状态失败: {e}")
+            logger.error(f"Failed to update project status: {e}")
     
     def _send_realtime_progress_update(self, status: TaskStatus, progress: Optional[float] = None, 
                                      error_message: Optional[str] = None, current_step: Optional[int] = None):
@@ -538,7 +538,7 @@ class ProcessingOrchestrator:
                             self._async_send_progress_update(payload)
                         )
                 except Exception as e:
-                    logger.error(f"发送WebSocket通知失败: {e}")
+                    logger.error(f"Failed to send WebSocket notification: {e}")
             
             # 在后台线程中发送通知
             import threading
@@ -546,10 +546,10 @@ class ProcessingOrchestrator:
             thread.daemon = True
             thread.start()
             
-            logger.debug(f"已发送实时进度更新: {self.project_id} - {progress}% - {step_name}")
+            logger.debug(f"Sent real-time progress update: {self.project_id} - {progress}% - {step_name}")
             
         except Exception as e:
-            logger.error(f"发送实时进度更新失败: {e}")
+            logger.error(f"Failed to send real-time progress update: {e}")
     
     async def _async_send_progress_update(self, payload: dict):
         """异步发送进度更新和快照"""
@@ -575,10 +575,10 @@ class ProcessingOrchestrator:
             # 3) 关闭Redis连接
             await redis_client.aclose()
             
-            logger.debug(f"进度更新已发布: {channel} - {payload}")
+            logger.debug(f"Progress update published: {channel} - {payload}")
             
         except Exception as e:
-            logger.error(f"异步发送进度更新失败: {e}")
+            logger.error(f"Failed to publish async progress update: {e}")
     
     def _get_step_number(self, step: ProcessingStep) -> int:
         """获取步骤编号"""
@@ -608,12 +608,12 @@ class ProcessingOrchestrator:
         """保存步骤结果到数据库"""
         # 这里可以根据需要将结果保存到相应的数据库表
         # 比如切片结果保存到Clip表，合集结果保存到Collection表
-        logger.info(f"步骤 {step.value} 结果已保存")
+        logger.info(f"Step {step.value} result saved")
     
     def _save_pipeline_results_to_database(self, results: Dict[str, Any]):
         """将流水线执行结果保存到数据库"""
         try:
-            logger.info(f"开始保存项目 {self.project_id} 流水线结果到数据库")
+            logger.info(f"Saving pipeline results to database for project {self.project_id}")
             
             # 获取项目目录
             project_dir = self.adapter.data_dir / "projects" / self.project_id
@@ -626,16 +626,16 @@ class ProcessingOrchestrator:
             sync_result = sync_service.sync_project_from_filesystem(self.project_id, project_dir)
             
             if sync_result.get("success"):
-                logger.info(f"项目 {self.project_id} 数据同步成功: {sync_result}")
+                logger.info(f"Project {self.project_id} data sync succeeded: {sync_result}")
             else:
-                logger.error(f"项目 {self.project_id} 数据同步失败: {sync_result}")
+                logger.error(f"Project {self.project_id} data sync failed: {sync_result}")
                 self.db.rollback()
                 raise RuntimeError(f"数据同步失败: {sync_result}")
             
-            logger.info(f"项目 {self.project_id} 流水线结果已全部保存到数据库")
+            logger.info(f"All pipeline results saved to database for project {self.project_id}")
             
         except Exception as e:
-            logger.error(f"保存流水线结果到数据库失败: {e}")
+            logger.error(f"Failed to save pipeline results to database: {e}")
             self.db.rollback()
             raise
     
@@ -688,7 +688,7 @@ class ProcessingOrchestrator:
     
     def retry_step(self, step: ProcessingStep, **kwargs) -> Dict[str, Any]:
         """重试特定步骤"""
-        logger.info(f"重试步骤: {step.value}")
+        logger.info(f"Retrying step: {step.value}")
         
         # 清理步骤的中间文件
         self.adapter.cleanup_intermediate_files(step.value)
@@ -726,7 +726,7 @@ class ProcessingOrchestrator:
     
     def resume_from_step(self, start_step: ProcessingStep, srt_path: Optional[Path] = None) -> Dict[str, Any]:
         """从指定步骤恢复执行"""
-        logger.info(f"从步骤 {start_step.value} 恢复执行")
+        logger.info(f"Resuming execution from step {start_step.value}")
         
         # 获取从指定步骤开始的所有步骤
         all_steps = [
@@ -748,13 +748,13 @@ class ProcessingOrchestrator:
                 if not step_output.exists():
                     steps_to_execute.append(step)
                 else:
-                    logger.info(f"步骤 {step.value} 已完成，跳过")
+                    logger.info(f"Step {step.value} already completed; skipping")
             
             if not steps_to_execute:
-                logger.info("所有步骤都已完成，无需执行")
+                logger.info("All steps already completed; nothing to run")
                 return {"message": "所有步骤都已完成"}
             
-            logger.info(f"将执行步骤: {[step.value for step in steps_to_execute]}")
+            logger.info(f"Steps to execute: {[step.value for step in steps_to_execute]}")
             
             if start_step == ProcessingStep.STEP1_OUTLINE:
                 if not srt_path:
@@ -770,7 +770,7 @@ class ProcessingOrchestrator:
                 return self.execute_pipeline(Path("dummy.srt"), steps_to_execute)
                 
         except ValueError as e:
-            logger.error(f"恢复执行失败: {e}")
+            logger.error(f"Resume execution failed: {e}")
             raise
     
     def get_step_status_summary(self) -> Dict[str, Any]:

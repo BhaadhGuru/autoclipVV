@@ -35,12 +35,12 @@ class ThumbnailGenerator:
         """
         try:
             if not video_path.exists():
-                logger.error(f"视频文件不存在: {video_path}")
+                logger.error(f"Video file does not exist: {video_path}")
                 return None
             
             # 检查文件格式
             if video_path.suffix.lower() not in self.supported_formats:
-                logger.error(f"不支持的视频格式: {video_path.suffix}")
+                logger.error(f"Unsupported video format: {video_path.suffix}")
                 return None
             
             # 生成输出路径
@@ -69,7 +69,7 @@ class ThumbnailGenerator:
                         '-y',
                         str(output_path)
                     ]
-                    logger.info(f"使用视频封面生成缩略图: {cover_path} -> {output_path}")
+                    logger.info(f"Generating thumbnail from video cover: {cover_path} -> {output_path}")
                 else:
                     # 封面不存在，回退到默认时间点
                     time_offset = 1.0
@@ -83,10 +83,10 @@ class ThumbnailGenerator:
                         '-y',
                         str(output_path)
                     ]
-                    logger.info(f"封面不存在，回退到默认时间点: {time_offset}秒")
+                    logger.info(f"Cover image missing; falling back to default timestamp: {time_offset}s")
             else:
                 # 使用指定时间点
-                logger.info(f"为视频 {video_path.name} 选择缩略图时间点: {time_offset}秒")
+                logger.info(f"Selected thumbnail timestamp for {video_path.name}: {time_offset}s")
                 ffmpeg_bin = get_ffmpeg_path()
                 cmd = [
                     ffmpeg_bin,
@@ -99,21 +99,21 @@ class ThumbnailGenerator:
                     str(output_path)
                 ]
             
-            logger.info(f"生成缩略图: {video_path} -> {output_path}")
+            logger.info(f"Generating thumbnail: {video_path} -> {output_path}")
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30)
             
             if result.returncode == 0:
-                logger.info(f"缩略图生成成功: {output_path}")
+                logger.info(f"Thumbnail generated successfully: {output_path}")
                 return output_path
             else:
-                logger.error(f"缩略图生成失败: {result.stderr}")
+                logger.error(f"Thumbnail generation failed: {result.stderr}")
                 return None
                 
         except subprocess.TimeoutExpired:
-            logger.error(f"缩略图生成超时: {video_path}")
+            logger.error(f"Thumbnail generation timed out: {video_path}")
             return None
         except Exception as e:
-            logger.error(f"缩略图生成异常: {e}")
+            logger.error(f"Thumbnail generation exception: {e}")
             return None
     
     def _extract_video_cover(self, video_path: Path) -> Optional[Path]:
@@ -153,13 +153,13 @@ class ThumbnailGenerator:
                 if cover_path.exists() and cover_path.stat().st_size > 0:
                     with Image.open(cover_path) as image:
                         image.verify()
-                    logger.info(f"成功提取视频封面: {cover_path}")
+                    logger.info(f"Extracted video cover: {cover_path}")
                     return cover_path
             
             return None
             
         except Exception as e:
-            logger.debug(f"提取视频封面失败: {e}")
+            logger.debug(f"Failed to extract video cover: {e}")
             return None
     
     def _get_optimal_thumbnail_time(self, video_path: Path) -> float:
@@ -183,23 +183,23 @@ class ThumbnailGenerator:
             # 首先尝试提取视频封面
             cover_path = self._extract_video_cover(video_path)
             if cover_path:
-                logger.info(f"使用视频封面作为缩略图: {cover_path}")
+                logger.info(f"Using video cover as thumbnail: {cover_path}")
                 # 如果成功提取封面，返回一个特殊值表示使用封面
                 return -1.0  # 特殊值，表示使用封面
             
             # 获取视频信息
             video_info = self.get_video_info(video_path)
             if not video_info:
-                logger.warning(f"无法获取视频信息，使用默认时间点: {video_path}")
+                logger.warning(f"Failed to get video info; using default timestamp: {video_path}")
                 return 1.0
             
             # 获取视频时长
             duration = float(video_info.get('format', {}).get('duration', 0))
             if duration <= 0:
-                logger.warning(f"视频时长为0，使用默认时间点: {video_path}")
+                logger.warning(f"Video duration is 0; using default timestamp: {video_path}")
                 return 1.0
             
-            logger.info(f"视频时长: {duration}秒")
+            logger.info(f"Video duration: {duration}s")
             
             # 智能选择时间点
             if duration < 30:
@@ -215,11 +215,11 @@ class ThumbnailGenerator:
             # 确保时间点合理（至少1秒，最多不超过视频长度）
             optimal_time = max(0.0, min(optimal_time, max(0.0, duration - 0.05)))
             
-            logger.info(f"为视频 {video_path.name} 选择最佳时间点: {optimal_time}秒 (总时长: {duration}秒)")
+            logger.info(f"Selected optimal timestamp for {video_path.name}: {optimal_time}s (duration: {duration}s)")
             return optimal_time
             
         except Exception as e:
-            logger.error(f"选择最佳时间点失败: {e}")
+            logger.error(f"Failed to select optimal timestamp: {e}")
             return 1.0
     
     def generate_thumbnail_base64(self, video_path: Path, time_offset: Optional[float] = None, 
@@ -258,7 +258,7 @@ class ThumbnailGenerator:
                 return None
                 
         except Exception as e:
-            logger.error(f"生成base64缩略图失败: {e}")
+            logger.error(f"Failed to generate base64 thumbnail: {e}")
             return None
     
     def get_video_info(self, video_path: Path) -> Optional[dict]:
@@ -291,11 +291,11 @@ class ThumbnailGenerator:
                 import json
                 return json.loads(result.stdout)
             else:
-                logger.error(f"获取视频信息失败: {result.stderr}")
+                logger.error(f"Failed to get video info: {result.stderr}")
                 return None
                 
         except Exception as e:
-            logger.error(f"获取视频信息异常: {e}")
+            logger.error(f"Get video info exception: {e}")
             return None
 
 # 便捷函数

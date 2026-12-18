@@ -187,7 +187,7 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
           if (active) setHelpError(true)
         }
       } catch (err) {
-        console.error('检查自动启动状态失败:', err)
+        console.error('Failed to check auto-start status:', err)
       }
     })()
     const refreshDiagnostics = () => {
@@ -212,7 +212,7 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
       await invoke(enabled ? 'enable_autostart' : 'disable_autostart')
       setAutostart(enabled)
     } catch (err) {
-      console.error('切换自动启动状态失败:', err)
+      console.error('Failed to toggle auto-start status:', err)
       message.error(t("操作失败: {{value1}}", { value1: err }))
     } finally {
       setBusy(false)

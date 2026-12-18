@@ -41,7 +41,7 @@ function SponsorPromoHost() {
 }
 
 function App() {
-  console.log('🎬 App组件已加载');
+  console.log('🎬 App component loaded');
   const location = useLocation()
   usePageviewTracking()
   useEffect(() => startWorkflowObserver(), [])

@@ -555,7 +555,7 @@ def _fail_whisper_clock(clock: _WhisperClock) -> None:
         clock.announced = True
         clock.cancelled = True
     if first:
-        logger.warning("本地 Whisper 转写超过时间上限（%.0f 秒），已停止", clock.seconds)
+        logger.warning("Local Whisper transcription exceeded timeout (%.0f s); stopped", clock.seconds)
     raise SpeechRecognitionError(WHISPER_TIMEOUT_MESSAGE)
 
 
@@ -696,7 +696,7 @@ class SpeechRecognizer:
             from backend.services import whisper_runtime
             return whisper_runtime.is_installed()
         except Exception:
-            logger.warning("本地Whisper未安装或不可用")
+            logger.warning("Local Whisper is not installed or unavailable")
             return False
     
     def _check_openai_availability(self) -> bool:
@@ -756,10 +756,10 @@ class SpeechRecognizer:
             
             # 如果音频文件已存在，直接返回
             if audio_path.exists():
-                logger.info(f"音频文件已存在: {audio_path}")
+                logger.info(f"Audio file already exists: {audio_path}")
                 return audio_path
             
-            logger.info(f"正在从视频提取音频: {video_path} -> {audio_path}")
+            logger.info(f"Extracting audio from video: {video_path} -> {audio_path}")
             
             # 使用ffmpeg提取音频
             cmd = [
@@ -781,7 +781,7 @@ class SpeechRecognizer:
             if not audio_path.exists():
                 raise SpeechRecognitionError("音频提取失败，输出文件不存在")
             
-            logger.info(f"音频提取成功: {audio_path}")
+            logger.info(f"Audio extraction succeeded: {audio_path}")
             return audio_path
             
         except subprocess.TimeoutExpired:
@@ -837,8 +837,8 @@ class SpeechRecognizer:
                 config.method != config.fallback_method and 
                 self.available_methods.get(config.fallback_method, False)):
                 
-                logger.warning(f"主方法 {config.method} 失败: {e}")
-                logger.info(f"尝试回退到 {config.fallback_method}")
+                logger.warning(f"Primary method {config.method} failed: {e}")
+                logger.info(f"Trying fallback method {config.fallback_method}")
                 
                 # 创建回退配置
                 fallback_config = SpeechRecognitionConfig(
@@ -910,14 +910,14 @@ class SpeechRecognizer:
         if video_path.stat().st_size == 0:
             raise SpeechRecognitionError(f"视频文件为空: {video_path}")
         if output_path.exists() and srt_has_cue_text(output_path):
-            logger.info(f"字幕文件已存在，跳过Whisper处理: {output_path}")
+            logger.info(f"Subtitle file already exists; skipping Whisper: {output_path}")
             return output_path
         if output_path.exists():
             # 上次只写出空白文件时不能当成已经转写成功，否则重试会一直跳过 Whisper。
             try:
                 output_path.unlink()
             except OSError:
-                logger.warning("无法删除空白字幕文件，将尝试覆盖: %s", output_path)
+                logger.warning("Could not delete empty subtitle file; will try overwriting: %s", output_path)
 
         try:
             language = None if config.language == LanguageCode.AUTO else config.language.value.split("-")[0]
@@ -940,13 +940,13 @@ class SpeechRecognizer:
                     raise
                 except Exception as exc:  # noqa: BLE001
                     # 每个下载源的失败原因只进日志；界面文案不带异常名和原文（RC156 #11）。
-                    logger.warning("Whisper 模型 %s 下载失败: %s: %s", config.model, type(exc).__name__, exc)
+                    logger.warning("Whisper model %s download failed: %s: %s", config.model, type(exc).__name__, exc)
                     raise SpeechRecognitionError(
                         f"Whisper 模型 {config.model} 下载失败。"
                         "请检查网络后到「设置 → 默认模型 → 语音转字幕」重新下载模型，或重新导入时带上 .srt 字幕。"
                     ) from exc
             logger.info(
-                "使用 faster-whisper 生成字幕: model=%s lang=%s device=%s compute=%s",
+                "Using faster-whisper for subtitles: model=%s lang=%s device=%s compute=%s",
                 config.model, language or "auto", device, compute_type,
             )
 
@@ -993,7 +993,7 @@ class SpeechRecognizer:
                             # Existing installations may contain PyAV 19 or a container/codec that
                             # PyAV fails to open. Decode with bundled ffmpeg into 16kHz PCM instead.
                             logger.warning(
-                                "Whisper PyAV 解码失败（%s），改用内置 ffmpeg 提取音轨重试",
+                                "Whisper PyAV decode failed (%s); retrying with bundled ffmpeg audio extraction",
                                 type(exc).__name__,
                             )
                             audio_input = _decode_audio_via_ffmpeg(video_path, clock, exc)
@@ -1037,7 +1037,7 @@ class SpeechRecognizer:
                     if not vad_backend_failed(exc):
                         raise
                     logger.warning(
-                        "语音活动检测失败（%s），改为不过滤静音后再转写",
+                        "VAD failed (%s); retrying transcription without silence filtering",
                         type(exc).__name__,
                     )
                     return transcribe(model, vad_filter=False)
@@ -1045,7 +1045,7 @@ class SpeechRecognizer:
                     return collected, info
                 # Quiet or noisy phone/creator speech can be completely dropped by Silero VAD.
                 # Retry once with vad_filter=False before failing as transcription_empty.
-                logger.info("开启静音过滤未识别到语音，改为关闭静音过滤重试一次")
+                logger.info("VAD detected no speech; retrying once without silence filtering")
                 return transcribe(model, vad_filter=False)
 
             from contextlib import nullcontext
@@ -1059,7 +1059,7 @@ class SpeechRecognizer:
                 except Exception as exc:  # noqa: BLE001
                     if device == "cpu":
                         raise
-                    logger.warning("Whisper 无法在 %s 上加载（%s），改用 CPU", device, type(exc).__name__)
+                    logger.warning("Whisper failed to load on %s (%s); falling back to CPU", device, type(exc).__name__)
                     device = "cpu"
                     model = load_model("cpu", "int8")
 
@@ -1073,7 +1073,7 @@ class SpeechRecognizer:
                     if device == "cpu":
                         raise
                     logger.warning(
-                        "Whisper 在 %s 上转写失败（%s），改用 CPU 重试",
+                        "Whisper transcription failed on %s (%s); retrying on CPU",
                         device, type(exc).__name__,
                     )
                     from backend.core.job_budget import pause_clip_job_budget
@@ -1095,8 +1095,8 @@ class SpeechRecognizer:
                 write_word_timing(output_path, cues, getattr(_info, 'language', language))
             except (ValueError, OSError):
                 sidecar_path(output_path).unlink(missing_ok=True)
-                logger.warning("词级时间不可用，保留普通字幕")
-            logger.info(f"本地 faster-whisper 字幕生成成功: {output_path}")
+                logger.warning("Word-level timestamps unavailable; keeping regular subtitles")
+            logger.info(f"Local faster-whisper subtitle generation succeeded: {output_path}")
             return output_path
 
         except (SpeechRecognitionError, *stop_errors):
@@ -1108,7 +1108,7 @@ class SpeechRecognizer:
         except Exception as e:  # noqa: BLE001
             # 不带 exc_info：LoggingIntegration 会把带堆栈的 error 记成 Sentry 异常。
             # 这里已经变成给客户端的 SpeechRecognitionError，进程继续跑。
-            logger.warning("本地 faster-whisper 生成字幕失败: %s: %s", type(e).__name__, e)
+            logger.warning("Local faster-whisper subtitle generation failed: %s: %s", type(e).__name__, e)
             raise SpeechRecognitionError(describe_whisper_failure(e)) from e
 
     def _run_whisper_local_subprocess(
@@ -1250,7 +1250,7 @@ class SpeechRecognizer:
                         raise SpeechRecognitionError(message)
                 except (OSError, ValueError):
                     pass
-            logger.warning("本地 Whisper 子进程异常退出: returncode=%s", rc)
+            logger.warning("Local Whisper subprocess exited abnormally: returncode=%s", rc)
             raise SpeechRecognitionError(WHISPER_WORKER_CRASH_MESSAGE)
     
     def _generate_subtitle_openai_api(self, video_path: Path, output_path: Path, 
@@ -1260,7 +1260,7 @@ class SpeechRecognizer:
             raise SpeechRecognitionError("OpenAI API不可用，请设置OPENAI_API_KEY环境变量")
         
         try:
-            logger.info(f"开始使用OpenAI API生成字幕: {video_path}")
+            logger.info(f"Starting subtitle generation with OpenAI API: {video_path}")
             
             # 这里需要实现OpenAI API调用
             # 由于需要额外的依赖，这里先抛出异常
@@ -1278,7 +1278,7 @@ class SpeechRecognizer:
             raise SpeechRecognitionError("Azure Speech Services不可用，请设置AZURE_SPEECH_KEY和AZURE_SPEECH_REGION环境变量")
         
         try:
-            logger.info(f"开始使用Azure Speech Services生成字幕: {video_path}")
+            logger.info(f"Starting subtitle generation with Azure Speech Services: {video_path}")
             
             # 这里需要实现Azure Speech Services调用
             raise SpeechRecognitionError("Azure Speech Services功能暂未实现，请使用本地Whisper")
@@ -1295,7 +1295,7 @@ class SpeechRecognizer:
             raise SpeechRecognitionError("Google Speech-to-Text不可用，请设置GOOGLE_APPLICATION_CREDENTIALS或GOOGLE_SPEECH_API_KEY环境变量")
         
         try:
-            logger.info(f"开始使用Google Speech-to-Text生成字幕: {video_path}")
+            logger.info(f"Starting subtitle generation with Google Speech-to-Text: {video_path}")
             
             # 这里需要实现Google Speech-to-Text调用
             raise SpeechRecognitionError("Google Speech-to-Text功能暂未实现，请使用本地Whisper")
@@ -1312,7 +1312,7 @@ class SpeechRecognizer:
             raise SpeechRecognitionError("阿里云语音识别不可用，请配置API Key")
         
         try:
-            logger.info(f"开始使用阿里云语音识别生成字幕: {video_path}")
+            logger.info(f"Starting subtitle generation with Aliyun ASR: {video_path}")
             
             # 检查视频文件是否存在
             if not video_path.exists():
@@ -1364,7 +1364,7 @@ class SpeechRecognizer:
                     with open(output_path, 'w', encoding='utf-8') as f:
                         f.write(subtitle_content)
                     
-                    logger.info(f"阿里云语音识别字幕生成成功: {output_path}")
+                    logger.info(f"Aliyun ASR subtitle generation succeeded: {output_path}")
                     return output_path
                 else:
                     raise SpeechRecognitionError("阿里云语音识别返回结果为空")
@@ -1386,7 +1386,7 @@ class SpeechRecognizer:
             )
         
         try:
-            logger.info(f"开始使用自定义API生成字幕: {video_path}")
+            logger.info(f"Starting subtitle generation with custom API: {video_path}")
             
             # 检查视频文件是否存在
             if not video_path.exists():
@@ -1423,7 +1423,7 @@ class SpeechRecognizer:
                 with open(output_path, 'w', encoding='utf-8') as f:
                     f.write(subtitle_content)
                 
-                logger.info(f"自定义API字幕生成成功: {output_path}")
+                logger.info(f"Custom API subtitle generation succeeded: {output_path}")
                 return output_path
             else:
                 raise SpeechRecognitionError(f"自定义API调用失败: {response.status_code} - {response.text}")

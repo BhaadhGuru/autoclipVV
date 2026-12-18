@@ -80,9 +80,9 @@ class APIKeyManager:
                     encrypted_data = f.read()
                     decrypted_data = self.fernet.decrypt(encrypted_data)
                     self.keys = json.loads(decrypted_data.decode())
-                logger.info(f"成功加载 {len(self.keys)} 个API密钥")
+                logger.info(f"Loaded {len(self.keys)} API keys")
             except Exception as e:
-                logger.warning(f"加载API密钥失败: {e}")
+                logger.warning(f"Failed to load API keys: {e}")
                 self.keys = {}
         
         # 加载元数据
@@ -92,7 +92,7 @@ class APIKeyManager:
                 with open(self.metadata_file, 'r', encoding='utf-8') as f:
                     self.metadata = json.load(f)
             except Exception as e:
-                logger.warning(f"加载API密钥元数据失败: {e}")
+                logger.warning(f"Failed to load API key metadata: {e}")
                 self.metadata = {}
     
     def _save_keys(self):
@@ -109,9 +109,9 @@ class APIKeyManager:
             with open(self.metadata_file, 'w', encoding='utf-8') as f:
                 json.dump(self.metadata, f, ensure_ascii=False, indent=2)
             
-            logger.debug("API密钥已保存")
+            logger.debug("API keys saved")
         except Exception as e:
-            logger.error(f"保存API密钥失败: {e}")
+            logger.error(f"Failed to save API keys: {e}")
             raise ConfigurationError(f"保存API密钥失败: {e}")
     
     def add_api_key(self, key_name: str, api_key: str, provider: str = "dashscope", 
@@ -136,7 +136,7 @@ class APIKeyManager:
             
             # 检查密钥是否已存在
             if key_name in self.keys:
-                logger.warning(f"密钥名称 '{key_name}' 已存在，将被覆盖")
+                logger.warning(f"API key name '{key_name}' already exists; overwriting")
             
             # 存储密钥信息
             self.keys[key_name] = {
@@ -157,11 +157,11 @@ class APIKeyManager:
             # 保存到文件
             self._save_keys()
             
-            logger.info(f"成功添加API密钥: {key_name}")
+            logger.info(f"Added API key: {key_name}")
             return True
             
         except Exception as e:
-            logger.error(f"添加API密钥失败: {e}")
+            logger.error(f"Failed to add API key: {e}")
             raise
     
     def get_api_key(self, key_name: str) -> Optional[str]:
@@ -181,14 +181,14 @@ class APIKeyManager:
         
         # 检查是否激活
         if not key_info.get("is_active", True):
-            logger.warning(f"API密钥 '{key_name}' 已停用")
+            logger.warning(f"API key '{key_name}' is disabled")
             return None
         
         # 检查是否过期
         if key_info.get("expires_at"):
             expires_at = datetime.fromisoformat(key_info["expires_at"])
             if datetime.now() > expires_at:
-                logger.warning(f"API密钥 '{key_name}' 已过期")
+                logger.warning(f"API key '{key_name}' has expired")
                 return None
         
         # 更新使用统计
@@ -240,7 +240,7 @@ class APIKeyManager:
             是否删除成功
         """
         if key_name not in self.keys:
-            logger.warning(f"API密钥 '{key_name}' 不存在")
+            logger.warning(f"API key '{key_name}' does not exist")
             return False
         
         del self.keys[key_name]
@@ -248,7 +248,7 @@ class APIKeyManager:
         self.metadata["total_keys"] = len(self.keys)
         self._save_keys()
         
-        logger.info(f"成功删除API密钥: {key_name}")
+        logger.info(f"Deleted API key: {key_name}")
         return True
     
     def update_api_key(self, key_name: str, **updates) -> bool:
@@ -263,7 +263,7 @@ class APIKeyManager:
             是否更新成功
         """
         if key_name not in self.keys:
-            logger.warning(f"API密钥 '{key_name}' 不存在")
+            logger.warning(f"API key '{key_name}' does not exist")
             return False
         
         # 允许更新的字段
@@ -279,7 +279,7 @@ class APIKeyManager:
         self.metadata["last_updated"] = datetime.now().isoformat()
         self._save_keys()
         
-        logger.info(f"成功更新API密钥: {key_name}")
+        logger.info(f"Updated API key: {key_name}")
         return True
     
     def list_api_keys(self) -> List[Dict[str, Any]]:
@@ -384,7 +384,7 @@ class APIKeyManager:
             是否轮换成功
         """
         if key_name not in self.keys:
-            logger.warning(f"API密钥 '{key_name}' 不存在")
+            logger.warning(f"API key '{key_name}' does not exist")
             return False
         
         old_key_info = self.keys[key_name]
@@ -402,7 +402,7 @@ class APIKeyManager:
         self.metadata["last_updated"] = datetime.now().isoformat()
         self._save_keys()
         
-        logger.info(f"成功轮换API密钥: {key_name}")
+        logger.info(f"Rotated API key: {key_name}")
         return True
     
     def get_usage_statistics(self) -> Dict[str, Any]:
@@ -456,7 +456,7 @@ class APIKeyManager:
             cleaned_count += 1
         
         if cleaned_count > 0:
-            logger.info(f"清理了 {cleaned_count} 个过期的API密钥")
+            logger.info(f"Cleaned {cleaned_count} expired API keys")
         
         return cleaned_count
 

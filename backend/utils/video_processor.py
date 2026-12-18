@@ -122,7 +122,7 @@ class VideoProcessor:
             
             return h * 3600 + m * 60 + s + milliseconds / 1000
         except Exception as e:
-            logger.error(f"时间格式转换失败: {time_str}, 错误: {e}")
+            logger.error(f"Time format conversion failed: {time_str}, error: {e}")
             return 0.0
     
     @staticmethod
@@ -207,9 +207,9 @@ class VideoProcessor:
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
             
             if result.returncode == 0:
-                logger.info(f"成功提取视频片段({chosen_encoder}): {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, 时长: {duration:.2f}秒)")
+                logger.info(f"Extracted video clip ({chosen_encoder}): {output_path} ({ffmpeg_start_time} -> {ffmpeg_end_time}, duration: {duration:.2f}s)")
                 return True
-            logger.warning(f"提取视频片段首次失败({chosen_encoder})，尝试纯软件 libx264 容错兜底: {result.stderr[-240:]}")
+            logger.warning(f"Clip extraction failed on first attempt ({chosen_encoder}); falling back to software libx264: {result.stderr[-240:]}")
             fallback_cmd = [
                 ffmpeg_bin,
                 '-err_detect', 'ignore_err',
@@ -229,13 +229,13 @@ class VideoProcessor:
             ]
             fallback = subprocess.run(fallback_cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
             if fallback.returncode == 0:
-                logger.info(f"纯软件 libx264 容错兜底提取成功: {output_path}")
+                logger.info(f"Software libx264 fallback extraction succeeded: {output_path}")
                 return True
-            logger.error(f"提取视频片段失败: {fallback.stderr or result.stderr}")
+            logger.error(f"Failed to extract video clip: {fallback.stderr or result.stderr}")
             return False
                 
         except Exception as e:
-            logger.error(f"视频处理异常: {str(e)}")
+            logger.error(f"Video processing exception: {str(e)}")
             return False
     
     @staticmethod
@@ -253,19 +253,19 @@ class VideoProcessor:
         try:
             # 验证输入参数
             if not clips_list:
-                logger.error("clips_list为空，无法创建合集")
+                logger.error("clips_list is empty; cannot create collection")
                 return False
             
             # 验证所有视频文件是否存在
             valid_clips = []
             for clip_path in clips_list:
                 if not clip_path.exists():
-                    logger.warning(f"视频文件不存在，跳过: {clip_path}")
+                    logger.warning(f"Video file missing; skipping: {clip_path}")
                     continue
                 valid_clips.append(clip_path)
             
             if not valid_clips:
-                logger.error("没有有效的视频文件，无法创建合集")
+                logger.error("No valid video files; cannot create collection")
                 return False
             
             # 确保输出目录存在
@@ -283,7 +283,7 @@ class VideoProcessor:
             
             # 验证concat文件内容
             if concat_file.stat().st_size == 0:
-                logger.error("concat文件为空，无法创建合集")
+                logger.error("concat file is empty; cannot create collection")
                 concat_file.unlink(missing_ok=True)
                 return False
             
@@ -304,7 +304,7 @@ class VideoProcessor:
                 str(output_path)
             ]
             
-            logger.info(f"执行FFmpeg命令: {' '.join(cmd)}")
+            logger.info(f"Executing FFmpeg command: {' '.join(cmd)}")
             
             # 执行命令
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
@@ -313,15 +313,15 @@ class VideoProcessor:
             concat_file.unlink(missing_ok=True)
             
             if result.returncode == 0:
-                logger.info(f"成功创建合集: {output_path}")
+                logger.info(f"Created collection video: {output_path}")
                 return True
             else:
-                logger.error(f"创建合集失败: {result.stderr}")
+                logger.error(f"Failed to create collection video: {result.stderr}")
                 logger.error(f"FFmpeg stdout: {result.stdout}")
                 return False
                 
         except Exception as e:
-            logger.error(f"视频拼接异常: {str(e)}")
+            logger.error(f"Video concatenation exception: {str(e)}")
             return False
     
     @staticmethod
@@ -356,14 +356,14 @@ class VideoProcessor:
             result = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='ignore')
             
             if result.returncode == 0 and output_path.exists():
-                logger.info(f"成功提取缩略图: {output_path}")
+                logger.info(f"Extracted thumbnail: {output_path}")
                 return True
             else:
-                logger.error(f"提取缩略图失败: {result.stderr}")
+                logger.error(f"Failed to extract thumbnail: {result.stderr}")
                 return False
                 
         except Exception as e:
-            logger.error(f"提取缩略图异常: {str(e)}")
+            logger.error(f"Thumbnail extraction exception: {str(e)}")
             return False
     
     @staticmethod
@@ -399,11 +399,11 @@ class VideoProcessor:
                     'streams': info['streams']
                 }
             else:
-                logger.error(f"获取视频信息失败: {result.stderr}")
+                logger.error(f"Failed to get video info: {result.stderr}")
                 return {}
                 
         except Exception as e:
-            logger.error(f"获取视频信息异常: {str(e)}")
+            logger.error(f"Get video info exception: {str(e)}")
             return {}
     
     def batch_extract_clips(self, input_video: Path, clips_data: List[Dict]) -> List[Path]:
@@ -436,13 +436,13 @@ class VideoProcessor:
             safe_title = VideoProcessor.sanitize_filename(title)
             output_path = self.clips_dir / f"{clip_id}_{safe_title}.mp4"
             
-            logger.info(f"提取切片 {clip_id}: {start_time} -> {end_time}, 输出: {output_path}")
+            logger.info(f"Extracting clip {clip_id}: {start_time} -> {end_time}, output: {output_path}")
             
             if VideoProcessor.extract_clip(input_video, output_path, start_time, end_time):
                 successful_clips.append(output_path)
-                logger.info(f"切片 {clip_id} 提取成功")
+                logger.info(f"Clip {clip_id} extracted successfully")
             else:
-                logger.error(f"切片 {clip_id} 提取失败")
+                logger.error(f"Failed to extract clip {clip_id}")
         
         return successful_clips
     
@@ -474,9 +474,9 @@ class VideoProcessor:
                 if found_clips:
                     found_clip = found_clips[0]  # 取第一个匹配的文件
                     clips_list.append(found_clip)
-                    logger.info(f"找到合集 {collection_id} 的切片: {found_clip.name}")
+                    logger.info(f"Found clip for collection {collection_id}: {found_clip.name}")
                 else:
-                    logger.warning(f"未找到合集 {collection_id} 的切片 {clip_id}")
+                    logger.warning(f"Clip {clip_id} not found for collection {collection_id}")
             
             if clips_list:
                 # 使用collection_title作为文件名，并清理不合法的字符
@@ -493,12 +493,12 @@ class VideoProcessor:
                         # 从视频中提取缩略图（第2秒的帧）
                         thumbnail_success = VideoProcessor.extract_thumbnail(output_path, thumbnail_path, time_offset=2)
                         if thumbnail_success:
-                            logger.info(f"合集 {collection_id} 缩略图生成成功: {thumbnail_path}")
+                            logger.info(f"Collection {collection_id} thumbnail generated: {thumbnail_path}")
                         else:
-                            logger.warning(f"合集 {collection_id} 缩略图生成失败")
+                            logger.warning(f"Failed to generate thumbnail for collection {collection_id}")
                             thumbnail_path = None
                     except Exception as e:
-                        logger.error(f"生成合集 {collection_id} 缩略图时出错: {e}")
+                        logger.error(f"Error generating thumbnail for collection {collection_id}: {e}")
                         thumbnail_path = None
                     
                     # 返回包含视频路径和缩略图路径的信息
@@ -509,8 +509,8 @@ class VideoProcessor:
                         'title': collection_title
                     }
                     successful_collections.append(collection_info)
-                    logger.info(f"成功创建合集 {collection_id}: {output_path}")
+                    logger.info(f"Created collection {collection_id}: {output_path}")
             else:
-                logger.warning(f"合集 {collection_id} 没有找到任何有效的切片文件")
+                logger.warning(f"No valid clip files found for collection {collection_id}")
         
         return successful_collections

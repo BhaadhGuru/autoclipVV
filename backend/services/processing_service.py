@@ -40,7 +40,7 @@ class ProcessingService:
         Returns:
             处理结果
         """
-        logger.info(f"开始处理项目: {project_id}")
+        logger.info(f"Starting project processing: {project_id}")
         
         # 创建处理上下文
         context = ProcessingContext(project_id, "temp_task_id", self.db)
@@ -69,7 +69,7 @@ class ProcessingService:
             if project:
                 project.status = ProjectStatus.COMPLETED
                 self.db.commit()
-                logger.info(f"项目状态已更新为已完成: {project_id}")
+                logger.info(f"Project status updated to completed: {project_id}")
                 
                 # 同步数据到数据库
                 project_dir = Path(__file__).parent.parent / "data" / "projects" / project_id
@@ -77,11 +77,11 @@ class ProcessingService:
                     sync_service = DataSyncService(self.db)
                     sync_result = sync_service.sync_project_from_filesystem(project_id, project_dir)
                     if sync_result.get("success"):
-                        logger.info(f"项目 {project_id} 数据同步成功: {sync_result}")
+                        logger.info(f"Project {project_id} data sync succeeded: {sync_result}")
                     else:
-                        logger.error(f"项目 {project_id} 数据同步失败: {sync_result}")
+                        logger.error(f"Project {project_id} data sync failed: {sync_result}")
         except Exception as e:
-            logger.warning(f"更新项目状态失败: {e}")
+            logger.warning(f"Failed to update project status: {e}")
         
         return {
             "success": True,
@@ -106,7 +106,7 @@ class ProcessingService:
         Returns:
             执行结果
         """
-        logger.info(f"执行步骤: {step.value}")
+        logger.info(f"Executing step: {step.value}")
         
         # 创建处理上下文
         context = ProcessingContext(project_id, "temp_task_id", self.db)
@@ -141,11 +141,11 @@ class ProcessingService:
                     sync_service = DataSyncService(self.db)
                     sync_result = sync_service.sync_project_from_filesystem(project_id, project_dir)
                     if sync_result.get("success"):
-                        logger.info(f"项目 {project_id} 数据同步成功: {sync_result}")
+                        logger.info(f"Project {project_id} data sync succeeded: {sync_result}")
                     else:
-                        logger.error(f"项目 {project_id} 数据同步失败: {sync_result}")
+                        logger.error(f"Project {project_id} data sync failed: {sync_result}")
             except Exception as e:
-                logger.warning(f"数据同步失败: {e}")
+                logger.warning(f"Data sync failed: {e}")
         
         return {
             "success": True,
@@ -186,7 +186,7 @@ class ProcessingService:
         Returns:
             重试结果
         """
-        logger.info(f"重试步骤: {step.value}")
+        logger.info(f"Retrying step: {step.value}")
         
         # 创建处理上下文
         context = ProcessingContext(project_id, task_id, self.db)
@@ -226,7 +226,7 @@ class ProcessingService:
         Returns:
             恢复处理结果
         """
-        logger.info(f"从步骤 {start_step} 恢复处理项目: {project_id}")
+        logger.info(f"Resuming project {project_id} from step {start_step}")
         
         # 创建处理上下文
         context = ProcessingContext(project_id, "temp_task_id", self.db)
@@ -271,7 +271,7 @@ class ProcessingService:
             if project:
                 project.status = ProjectStatus.COMPLETED
                 self.db.commit()
-                logger.info(f"项目状态已更新为已完成: {project_id}")
+                logger.info(f"Project status updated to completed: {project_id}")
                 
                 # 同步数据到数据库
                 project_dir = Path(__file__).parent.parent / "data" / "projects" / project_id
@@ -279,11 +279,11 @@ class ProcessingService:
                     sync_service = DataSyncService(self.db)
                     sync_result = sync_service.sync_project_from_filesystem(project_id, project_dir)
                     if sync_result.get("success"):
-                        logger.info(f"项目 {project_id} 数据同步成功: {sync_result}")
+                        logger.info(f"Project {project_id} data sync succeeded: {sync_result}")
                     else:
-                        logger.error(f"项目 {project_id} 数据同步失败: {sync_result}")
+                        logger.error(f"Project {project_id} data sync failed: {sync_result}")
         except Exception as e:
-            logger.warning(f"更新项目状态失败: {e}")
+            logger.warning(f"Failed to update project status: {e}")
         
         return {
             "success": True,

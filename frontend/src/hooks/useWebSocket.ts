@@ -107,7 +107,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
     
     heartbeatInterval = window.setInterval(() => {
       if (globalWs?.readyState === WebSocket.OPEN) {
-        console.log('发送心跳ping');
+        console.log('Sending heartbeat ping');
         globalWs.send(JSON.stringify({ type: 'ping' }));
         
         // 设置pong超时
@@ -115,7 +115,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
           clearTimeout(heartbeatTimeout);
         }
         heartbeatTimeout = window.setTimeout(() => {
-          console.log('心跳超时，准备重连');
+          console.log('Heartbeat timed out; preparing to reconnect');
           if (globalWs) {
             globalWs.close();
           }
@@ -143,7 +143,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
     
     // 如果已经有连接但用户ID不同，先关闭旧连接
     if (globalWs && globalUserId !== userId) {
-      console.log(`用户ID变更: ${globalUserId} -> ${userId}，关闭旧连接`);
+      console.log(`User ID changed: ${globalUserId} -> ${userId}; closing previous connection`);
       globalWs.close();
       globalWs = null;
     }
@@ -161,7 +161,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
       globalOnError = onError || null;
 
       ws.onopen = () => {
-        console.log('WebSocket连接已建立');
+        console.log('WebSocket connection established');
         setIsConnected(true);
         setConnectionStatus('connected');
         reconnectAttempts = 0;
@@ -171,7 +171,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
         
         // 重连后自动重新订阅之前的项目
         if (globalDesiredSubscriptions.size > 0) {
-          console.log('重连后重新订阅项目:', Array.from(globalDesiredSubscriptions));
+          console.log('Resubscribing projects after reconnect:', Array.from(globalDesiredSubscriptions));
           sendMessage({
             type: 'sync_subscriptions',
             project_ids: Array.from(globalDesiredSubscriptions)
@@ -184,11 +184,11 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
       ws.onmessage = (event) => {
         try {
           const data: WebSocketEventMessage = JSON.parse(event.data);
-          console.log('收到WebSocket消息:', data);
+          console.log('Received WebSocket message:', data);
           
           // 处理pong响应
           if ((data as any).type === 'pong') {
-            console.log('收到心跳pong响应');
+            console.log('Received heartbeat pong response');
             if (heartbeatTimeout) {
               clearTimeout(heartbeatTimeout);
               heartbeatTimeout = null;
@@ -198,12 +198,12 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
           
           globalOnMessage?.(data);
         } catch (error) {
-          console.error('解析WebSocket消息失败:', error);
+          console.error('Failed to parse WebSocket message:', error);
         }
       };
 
       ws.onclose = (event) => {
-        console.log('WebSocket连接已关闭:', event.code, event.reason);
+        console.log('WebSocket connection closed:', event.code, event.reason);
         setIsConnected(false);
         setConnectionStatus('disconnected');
         
@@ -216,24 +216,24 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
         if (event.code !== 1000 && reconnectAttempts < maxReconnectAttempts) {
           reconnectAttempts++;
           const delay = Math.min(2000 * Math.pow(2, reconnectAttempts), 15000);
-          console.log(`将在 ${delay}ms 后尝试重连 (${reconnectAttempts}/${maxReconnectAttempts})`);
+          console.log(`Attempting reconnect in ${delay}ms (${reconnectAttempts}/${maxReconnectAttempts})`);
           
           reconnectTimeoutRef = window.setTimeout(() => {
             ensureConnected();
           }, delay);
         } else if (reconnectAttempts >= maxReconnectAttempts) {
-          console.log('达到最大重连次数，停止重连');
+          console.log('Max reconnect attempts reached; stopping reconnect');
         }
       };
 
       ws.onerror = (error) => {
-        console.error('WebSocket错误:', error);
+        console.error('WebSocket error:', error);
         setConnectionStatus('error');
         globalOnError?.(error);
       };
 
     } catch (error) {
-      console.error('创建WebSocket连接失败:', error);
+      console.error('Failed to create WebSocket connection:', error);
       setConnectionStatus('error');
     }
   }, [userId, onMessage, onConnect, onDisconnect, onError]);
@@ -258,7 +258,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
       globalWs.send(JSON.stringify(message));
       return true;
     }
-    console.warn('WebSocket未连接，无法发送消息');
+    console.warn('WebSocket is not connected; cannot send message');
     return false;
   }, []);
 
@@ -318,7 +318,7 @@ export const useWebSocket = (options: UseWebSocketOptions) => {
     syncDebounceTimeout = window.setTimeout(() => {
       // 发送同步订阅请求
       if (globalWs?.readyState === WebSocket.OPEN) {
-        console.log('同步订阅项目:', Array.from(desired));
+        console.log('Syncing project subscriptions:', Array.from(desired));
         sendMessage({
           type: 'sync_subscriptions',
           project_ids: Array.from(desired)

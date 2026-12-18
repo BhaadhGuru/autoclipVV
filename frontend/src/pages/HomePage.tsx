@@ -85,9 +85,9 @@ export default function HomePage() {
         const { stopPolling, clearAllProgress } = useSimpleProgressStore.getState()
         stopPolling()
         clearAllProgress()
-        console.log('无运行项目，已全局停止进度轮询并清空进度缓存')
+        console.log('No running projects; stopped global progress polling and cleared cache')
       } catch (e) {
-        console.warn('停止全局进度轮询时出现问题:', e)
+        console.warn('Issue stopping global progress polling:', e)
       }
     }
   }, [projects])

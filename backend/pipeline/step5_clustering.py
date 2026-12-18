@@ -15,6 +15,8 @@ logger = failure_logger(__name__)
 
 class ClusteringEngine:
     """主题聚类引擎"""
+
+    output_language: str = "zh"
     
     def __init__(self, metadata_dir: Optional[Path] = None, prompt_files: Dict = None,
                  output_language: Optional[str] = None):
@@ -25,9 +27,13 @@ class ClusteringEngine:
         self.output_language = resolve_output_language(output_language, fallback="zh")
 
         # 加载提示词
-        if prompt_files is None and not is_zh(self.output_language):
-            from .prompts_en import clustering_prompt as _clustering_prompt_en
-            self.clustering_prompt = _clustering_prompt_en(self.output_language)
+        if not is_zh(self.output_language):
+            from .prompts_en import load_localized_prompt
+            self.clustering_prompt = load_localized_prompt(
+                "clustering",
+                output_language=self.output_language,
+                prompt_files=prompt_files,
+            )
         else:
             prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
             with open(prompt_files_to_use['clustering'], 'r', encoding='utf-8') as f:
@@ -49,7 +55,7 @@ class ClusteringEngine:
         Returns:
             合集数据列表
         """
-        logger.info("开始进行主题聚类...")
+        logger.info("Starting topic clustering...")
         
         # 准备聚类数据
         clips_for_clustering = []
@@ -95,17 +101,17 @@ class ClusteringEngine:
             
             # 如果LLM聚类结果不理想，使用预聚类结果
             if not validated_collections:
-                logger.warning("LLM聚类结果不理想，使用预聚类结果")
+                logger.warning("LLM clustering output unsatisfactory; falling back to pre-clusters")
                 validated_collections = self._create_collections_from_pre_clusters(pre_clusters, clips_with_titles)
             
-            logger.info(f"主题聚类完成，共{len(validated_collections)}个合集")
+            logger.info(f"Topic clustering complete: {len(validated_collections)} collections")
             return validated_collections
             
         except Exception as e:
-            logger.error("主题聚类失败: %s message_length=%s", type(e).__name__, len(str(e)))
+            logger.error("Topic clustering failed: %s message_length=%s", type(e).__name__, len(str(e)))
             # 使用预聚类结果作为备选
             if pre_clusters:
-                logger.info("使用预聚类结果作为备选方案")
+                logger.info("Using pre-cluster fallback")
                 return self._create_collections_from_pre_clusters(pre_clusters, clips_with_titles)
             # 返回默认聚类结果
             return self._create_default_collections(clips_with_titles)
@@ -237,7 +243,7 @@ class ClusteringEngine:
             try:
                 # 验证必需字段
                 if not all(key in collection for key in ['collection_title', 'collection_summary', 'clips']):
-                    logger.warning(f"合集 {i} 缺少必需字段，跳过")
+                    logger.warning(f"Collection {i} missing required fields; skipping")
                     continue
                 
                 # 验证片段列表
@@ -253,7 +259,7 @@ class ClusteringEngine:
                             break
                 
                 if len(valid_clip_ids) < 2:
-                    logger.warning(f"合集 {i} 有效片段少于2个，跳过")
+                    logger.warning(f"Collection {i} has fewer than 2 valid clips; skipping")
                     continue
                 
                 # 限制每个合集的片段数量
@@ -270,7 +276,7 @@ class ClusteringEngine:
                 validated_collections.append(validated_collection)
                 
             except Exception as e:
-                logger.error("验证合集失败: %s message_length=%s", type(e).__name__, len(str(e)))
+                logger.error("Failed to validate collections: %s message_length=%s", type(e).__name__, len(str(e)))
                 continue
         
         return validated_collections
@@ -285,7 +291,7 @@ class ClusteringEngine:
         Returns:
             默认合集数据
         """
-        logger.info("创建默认合集...")
+        logger.info("Creating default collections...")
         
         # 按评分分组
         high_score = []
@@ -343,7 +349,7 @@ class ClusteringEngine:
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(collections_data, f, ensure_ascii=False, indent=2)
         
-        logger.info("合集数据已保存 count=%s", len(collections_data))
+        logger.info("Collections data saved count=%s", len(collections_data))
         return output_path
     
     def load_collections(self, input_path: Path) -> List[Dict]:

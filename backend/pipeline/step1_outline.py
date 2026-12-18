@@ -94,6 +94,8 @@ def _split_chunk_text(text: str) -> Optional[tuple[str, str]]:
 
 class OutlineExtractor:
     """大纲提取器（重构版）"""
+
+    output_language: str = "zh"
     
     def __init__(self, metadata_dir: Path = None, prompt_files: Dict = None, output_language: Optional[str] = None):
         self.llm_client = LLMClient()
@@ -106,10 +108,14 @@ class OutlineExtractor:
             metadata_dir = METADATA_DIR
         self.metadata_dir = metadata_dir
 
-        # 加载提示词：非中文输出且未显式传入自定义提示词文件时使用多语言模板
-        if prompt_files is None and not is_zh(self.output_language):
-            from .prompts_en import outline_prompt as _outline_prompt_en
-            self.outline_prompt = _outline_prompt_en(self.output_language)
+        # 加载提示词：非中文输出时解析对应英文/本地化模板（兼容传入默认或分类中文路径）
+        if not is_zh(self.output_language):
+            from .prompts_en import load_localized_prompt
+            self.outline_prompt = load_localized_prompt(
+                "outline",
+                output_language=self.output_language,
+                prompt_files=prompt_files,
+            )
         else:
             files = prompt_files if prompt_files is not None else PROMPT_FILES
             with open(files['outline'], 'r', encoding='utf-8') as f:
@@ -132,16 +138,16 @@ class OutlineExtractor:
         Returns:
             视频大纲列表
         """
-        logger.info("开始提取视频大纲...")
+        logger.info("Starting video outline extraction...")
         
         # 1. 解析SRT文件。空字幕 / 解析失败必须让流水线失败，不能静默返回 [] 让后面跑成 0 切片
         try:
             srt_data = self.text_processor.parse_srt(srt_path)
         except Exception as e:
-            logger.error(f"解析SRT文件失败: {sanitize_exception_text(e)}")
+            logger.error(f"Failed to parse SRT file: {sanitize_exception_text(e)}")
             raise PipelineFailure("SUBTITLE", f"字幕文件无法解析：{sanitize_exception_text(e)}", HINT_SUBTITLE) from e
         if not srt_data:
-            logger.warning("SRT文件为空或解析失败")
+            logger.warning("SRT file is empty or failed to parse")
             raise PipelineFailure("SUBTITLE", "字幕文件为空，没有可分析的文本。", HINT_SUBTITLE, code="transcription_empty")
             
         # 1.5 时长画像：短视频不能套播客参数（#59）。写盘给 step2 / step3 复用
@@ -151,7 +157,7 @@ class OutlineExtractor:
         adapt_clip_job_for_duration(profile.total_sec)
         save_profile(profile, self.metadata_dir)
         outline_prompt = self.outline_prompt + profile.prompt_hint(self.output_language)
-        logger.info(f"时长画像: {profile.tier}，总时长 {profile.total_sec:.0f}s，建议话题数 {profile.topics_hint}")
+        logger.info(f"Duration profile: {profile.tier}, total duration {profile.total_sec:.0f}s, suggested topics {profile.topics_hint}")
 
         # 2. 基于时间智能分块（短 / 中视频整条一块，长视频 ~30 分钟一块）
         interval = 30 if profile.tier == "long" else max(1, int(profile.total_sec // 60) + 1)
@@ -160,7 +166,7 @@ class OutlineExtractor:
         from .settings import effective_chunk_size
         chunk_chars = effective_chunk_size()
         chunks = self.text_processor.limit_srt_chunk_size(chunks, chunk_chars)
-        logger.info(f"文本已按~{interval}分钟/块切分，单块上限 {chunk_chars} 字符，共{len(chunks)}个块")
+        logger.info(f"Transcript split into ~{interval} min/chunk (max {chunk_chars} chars/chunk), {len(chunks)} chunks total")
         
         # 3. 保存文本块和SRT块到中间文件
         chunk_files = self._save_chunks_to_files(chunks)
@@ -182,13 +188,13 @@ class OutlineExtractor:
 
             stop_errors = (JobStopped, ProjectDeleted, ServiceRestarted, JobDurationExceeded)
             i, chunk_file = item
-            logger.info(f"处理第{i+1}/{len(chunks)}个文本块")
+            logger.info(f"Processing text chunk {i+1}/{len(chunks)}")
             try:
                 with open(chunk_file, 'r', encoding='utf-8') as f:
                     chunk_text = f.read()
             except Exception as e:
                 e = log_safe_exception(e)
-                logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
+                logger.error(f"Failed to process text chunk {i+1}: {sanitize_exception_text(e)}")
                 return [], e
 
             def _outline_text(text: str, depth: int = 0):
@@ -216,7 +222,7 @@ class OutlineExtractor:
                         local_error = e
                         if splittable and halves is not None:
                             logger.warning(
-                                "第%d个文本块触发超时或超长（depth=%d，%d字），拆分为两半重试",
+                                "Text chunk %d timed out or exceeded context length (depth=%d, %d chars); splitting into halves to retry",
                                 i + 1, depth + 1, len(text),
                             )
                             left_out, left_err = _outline_text(halves[0], depth + 1)
@@ -226,7 +232,7 @@ class OutlineExtractor:
                                 return combined, None
                             return [], (left_err or right_err or e)
                         _kind, retryable = classify_for_retry(e)
-                        logger.error(f"处理第{i+1}个文本块失败: {sanitize_exception_text(e)}")
+                        logger.error(f"Failed to process text chunk {i+1}: {sanitize_exception_text(e)}")
                         if not retryable:
                             return [], e
                         if attempt >= attempts_for_slice - 1:
@@ -235,7 +241,7 @@ class OutlineExtractor:
                     if not response:
                         if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:
                             logger.warning(
-                                "第%d个文本块返回空截断响应（depth=%d，%d字），拆分为两半重试",
+                                "Text chunk %d returned an empty truncated response (depth=%d, %d chars); splitting into halves to retry",
                                 i + 1, depth + 1, len(text),
                             )
                             left_out, left_err = _outline_text(halves[0], depth + 1)
@@ -244,7 +250,7 @@ class OutlineExtractor:
                             if combined:
                                 return combined, None
                             return [], (left_err or right_err)
-                        logger.warning(f"处理第{i+1}个文本块时返回空响应")
+                        logger.warning(f"Text chunk {i+1} returned an empty response")
                         if attempt >= attempts_for_slice - 1:
                             return [], None
                         continue
@@ -254,7 +260,7 @@ class OutlineExtractor:
                         return parsed, None
                     if can_split and halves is not None and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS:
                         logger.warning(
-                            "第%d个文本块输出被截断（depth=%d，%d字），拆分为两半重试",
+                            "Text chunk %d output truncated (depth=%d, %d chars); splitting into halves to retry",
                             i + 1, depth + 1, len(text),
                         )
                         left_out, left_err = _outline_text(halves[0], depth + 1)
@@ -283,7 +289,7 @@ class OutlineExtractor:
         total_chunks = len(chunk_files)
         if total_chunks and failed_chunks == total_chunks:
             # Logs and user messages must both exclude the provider's raw text.
-            logger.warning("大纲提取失败：%s/%s 个文本块调用模型都失败了。最后一次错误：%s: %s",
+            logger.warning("Outline extraction failed: all %s/%s text chunk model calls failed. Last error: %s: %s",
                            failed_chunks, total_chunks, type(last_error).__name__, sanitize_exception_text(last_error))
             detail = f"大纲提取失败：{failed_chunks}/{total_chunks} 个文本块调用模型都失败了。"
             from backend.core.llm_retry import studio_code_for
@@ -319,7 +325,7 @@ class OutlineExtractor:
                 http_status=status, upstream_error_type=kind,
             ) from last_error
         if failed_chunks:
-            logger.warning(f"{failed_chunks}/{total_chunks} 个文本块失败，用其余块继续。最后一次错误：{sanitize_exception_text(last_error)}")
+            logger.warning(f"{failed_chunks}/{total_chunks} text chunks failed; continuing with remaining chunks. Last error: {sanitize_exception_text(last_error)}")
         
         # 5. 合并和去重
         final_outlines = self._merge_outlines(all_outlines)
@@ -331,7 +337,7 @@ class OutlineExtractor:
                 code="invalid_response",
             )
         
-        logger.info(f"大纲提取完成，共{len(final_outlines)}个话题")
+        logger.info(f"Outline extraction complete: {len(final_outlines)} topics")
         return final_outlines
 
     def _save_chunks_to_files(self, chunks: List[Dict]) -> List[Path]:
@@ -346,7 +352,7 @@ class OutlineExtractor:
                 f.write(text_content)
             chunk_files.append(file_path)
         
-        logger.info("所有文本块已保存")
+        logger.info("All text chunks saved")
         return chunk_files
 
     def _save_srt_chunks(self, chunks: List[Dict]):
@@ -362,7 +368,7 @@ class OutlineExtractor:
         (self.srt_chunks_dir / "manifest.json").write_text(
             json.dumps([f"chunk_{chunk['chunk_index']}.json" for chunk in chunks]), encoding="utf-8"
         )
-        logger.info("所有SRT块已保存")
+        logger.info("All SRT chunks saved")
 
     def _parse_outline_response(self, response: str, chunk_index: int) -> List[Dict]:
         """
@@ -443,7 +449,7 @@ class OutlineExtractor:
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(outlines, f, ensure_ascii=False, indent=2)
         
-        logger.info("大纲已保存")
+        logger.info("Outlines saved")
         return output_path
     
     def load_outline(self, input_path: Path) -> List[Dict]:

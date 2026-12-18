@@ -334,10 +334,10 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             # 获取项目信息
             project = self.get(project_id)
             if not project:
-                logger.warning(f"项目 {project_id} 不存在")
+                logger.warning(f"Project {project_id} does not exist")
                 return False
             
-            logger.info(f"开始删除项目 {project_id}: {project.name}")
+            logger.info(f"Deleting project {project_id}: {project.name}")
             # Studio 没有取消接口：删除是界面上唯一的中止。先取消再删库，否则渲染还会把文件写回（RC156 #12）。
             from backend.core.project_cancellation import cancel as cancel_project
             cancel_project(project_id)
@@ -352,7 +352,7 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 if running_tasks > 0:
                     from backend.core.project_cancellation import restore as restore_project
                     restore_project(project_id)
-                    logger.warning(f"项目 {project_id} 有 {running_tasks} 个正在运行的任务，无法删除")
+                    logger.warning(f"Project {project_id} has {running_tasks} running tasks; cannot delete")
                     return False
             else:
                 # 对于已完成或失败的项目，记录任务状态但不阻止删除
@@ -362,7 +362,7 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 ).count()
                 
                 if running_tasks > 0:
-                    logger.info(f"项目 {project_id} 已完成，但仍有 {running_tasks} 个标记为运行中的任务，将一并删除")
+                    logger.info(f"Project {project_id} is completed but still has {running_tasks} running-marked tasks; deleting together")
             
             # 开始事务（如果还没有开始的话）
             if not self.db.in_transaction():
@@ -373,19 +373,19 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 task_count = self.db.query(Task).filter(Task.project_id == project_id).count()
                 if task_count > 0:
                     self.db.query(Task).filter(Task.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {task_count} 个任务")
+                    logger.info(f"Deleting {task_count} tasks for project {project_id}")
                 
                 # 2. 删除相关切片
                 clip_count = self.db.query(Clip).filter(Clip.project_id == project_id).count()
                 if clip_count > 0:
                     self.db.query(Clip).filter(Clip.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {clip_count} 个切片")
+                    logger.info(f"Deleting {clip_count} clips for project {project_id}")
                 
                 # 3. 删除相关合集
                 collection_count = self.db.query(Collection).filter(Collection.project_id == project_id).count()
                 if collection_count > 0:
                     self.db.query(Collection).filter(Collection.project_id == project_id).delete()
-                    logger.info(f"删除项目 {project_id} 的 {collection_count} 个合集")
+                    logger.info(f"Deleting {collection_count} collections for project {project_id}")
                 
                 # Erase cached transcripts/model replies together with the project.
                 from backend.services.obs.billing import is_obs
@@ -397,7 +397,7 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                     self.db.query(ObsCapture).filter_by(project_id=project_id).update({'path': '', 'status': 'deleted'})
                 # 4. 删除项目记录
                 self.db.query(Project).filter(Project.id == project_id).delete()
-                logger.info(f"删除项目 {project_id} 记录")
+                logger.info(f"Deleting project record {project_id}")
                 
                 # 5. 提交事务
                 self.db.commit()
@@ -408,20 +408,20 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 # 7. 清理进度数据
                 self._cleanup_project_progress(project_id)
                 
-                logger.info(f"项目 {project_id} 删除成功")
+                logger.info(f"Project {project_id} deleted successfully")
                 return True
                 
             except Exception as e:
                 self.db.rollback()
                 from backend.core.project_cancellation import restore as restore_project
                 restore_project(project_id)
-                logger.error(f"删除项目 {project_id} 数据库操作失败: {str(e)}")
+                logger.error(f"Database operation failed while deleting project {project_id}: {str(e)}")
                 return False
             
         except Exception as e:
             from backend.core.project_cancellation import restore as restore_project
             restore_project(project_id)
-            logger.error(f"删除项目 {project_id} 时发生错误: {str(e)}")
+            logger.error(f"Error deleting project {project_id}: {str(e)}")
             return False
     
     def _delete_project_files(self, project_id: str):
@@ -435,9 +435,9 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             # get_project_directory() would recreate the folder; remove_files never creates it.
             from backend.core.project_cancellation import remove_files
             if remove_files(project_id):
-                logger.info(f"删除项目目录: {project_id}")
+                logger.info(f"Deleting project directory: {project_id}")
             else:
-                logger.info(f"项目目录不存在或暂时无法清空: {project_id}")
+                logger.info(f"Project directory missing or temporarily not emptyable: {project_id}")
             
             # 删除全局输出目录中的相关文件（如果存在）
             # 注意：现在主要使用项目内目录，但保留对全局目录的清理以防遗留文件
@@ -451,21 +451,21 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
                 for clip_file in global_clips_dir.glob(f"*_{project_id}*"):
                     try:
                         clip_file.unlink()
-                        logger.info(f"删除全局切片文件: {clip_file}")
+                        logger.info(f"Deleting global clip file: {clip_file}")
                     except Exception as e:
-                        logger.warning(f"删除全局切片文件失败 {clip_file}: {e}")
+                        logger.warning(f"Failed to delete global clip file {clip_file}: {e}")
             
             # 删除全局输出目录中属于该项目的合集文件
             if global_collections_dir.exists():
                 for collection_file in global_collections_dir.glob(f"*_{project_id}*"):
                     try:
                         collection_file.unlink()
-                        logger.info(f"删除全局合集文件: {collection_file}")
+                        logger.info(f"Deleting global collection file: {collection_file}")
                     except Exception as e:
-                        logger.warning(f"删除全局合集文件失败 {collection_file}: {e}")
+                        logger.warning(f"Failed to delete global collection file {collection_file}: {e}")
             
         except Exception as e:
-            logger.error(f"删除项目文件时发生错误: {str(e)}")
+            logger.error(f"Error deleting project files: {str(e)}")
             # 不抛出异常，让数据库删除继续进行
     
     def _cleanup_project_progress(self, project_id: str):
@@ -480,20 +480,20 @@ class ProjectService(BaseService[Project, ProjectCreate, ProjectUpdate, ProjectR
             try:
                 from ..services.simple_progress import clear_progress
                 clear_progress(project_id)
-                logger.info(f"清理项目 {project_id} 的Redis进度数据")
+                logger.info(f"Cleaning Redis progress data for project {project_id}")
             except Exception as e:
-                logger.warning(f"清理Redis进度数据失败: {e}")
+                logger.warning(f"Failed to clean Redis progress data: {e}")
             
             # 清理增强进度服务中的缓存
             try:
                 from ..services.enhanced_progress_service import progress_service
                 if project_id in progress_service.progress_cache:
                     del progress_service.progress_cache[project_id]
-                    logger.info(f"清理项目 {project_id} 的内存进度缓存")
+                    logger.info(f"Cleaning in-memory progress cache for project {project_id}")
             except Exception as e:
-                logger.warning(f"清理内存进度缓存失败: {e}")
+                logger.warning(f"Failed to clean in-memory progress cache: {e}")
             
         except Exception as e:
-            logger.error(f"清理项目进度数据失败: {str(e)}")
+            logger.error(f"Failed to clean project progress data: {str(e)}")
     
  

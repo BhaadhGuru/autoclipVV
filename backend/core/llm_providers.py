@@ -194,7 +194,7 @@ class DashScopeProvider(LLMProvider):
             except Exception as e:
                 from backend.core.job_budget import promote_if_budget_spent
                 promote_if_budget_spent(e)
-                logger.error(f"DashScope(native)调用失败: {sanitize_exception_text(e)}")
+                logger.error(f"DashScope(native) call failed: {sanitize_exception_text(e)}")
                 raise log_safe_exception(e) from None
             finally:
                 if old_api_key is not None:
@@ -233,7 +233,7 @@ class DashScopeProvider(LLMProvider):
             except Exception as e:
                 from backend.core.job_budget import promote_if_budget_spent
                 promote_if_budget_spent(e)
-                logger.error(f"DashScope(compatible)调用失败: {sanitize_exception_text(e)}")
+                logger.error(f"DashScope(compatible) call failed: {sanitize_exception_text(e)}")
                 raise log_safe_exception(e) from None
 
     def _native_completion(self, model: str, full_input: str, call_kwargs: dict) -> Any:
@@ -257,7 +257,7 @@ class DashScopeProvider(LLMProvider):
             except StreamRejected as rejected:
                 if not consume_chunk_call():
                     raise rejected.error
-                logger.info("上游不接受 stream，改回整包响应再试一次")
+                logger.info("Upstream rejected stream; retrying once with non-streaming response")
                 resp = issue(False)
             else:
                 usage = collected.usage or {}
@@ -276,7 +276,7 @@ class DashScopeProvider(LLMProvider):
         status = getattr(resp, "status_code", None)
         body = {"code": getattr(resp, "code", None), "message": getattr(resp, "message", None)}
         if isinstance(status, int) and status != 200 and stream_rejected(status, body) and consume_chunk_call():
-            logger.info("上游不接受 stream，改回整包响应再试一次")
+            logger.info("Upstream rejected stream; retrying once with non-streaming response")
             resp = issue(False)
         return resp
     
@@ -285,12 +285,12 @@ class DashScopeProvider(LLMProvider):
         try:
             # 首先验证API Key格式
             if not self.api_key or len(self.api_key.strip()) < 10:
-                logger.error("API Key为空或过短")
+                logger.error("API Key is empty or too short")
                 return False
             
             # 检查API Key格式（DashScope API Key通常是sk-开头）
             if not self.api_key.startswith("sk-"):
-                logger.warning("API Key格式可能不正确，期望以'sk-'开头")
+                logger.warning("API Key format may be invalid; expected prefix 'sk-'")
                 # 不直接返回False，因为有些API Key可能格式不同
             
             # 使用简单的测试调用，避免复杂的API验证
@@ -298,18 +298,18 @@ class DashScopeProvider(LLMProvider):
                 # 直接调用call方法进行测试
                 response = self.call("测试", max_tokens=1)
                 if response and str(response.content or "").strip():
-                    logger.info("DashScope API连接测试成功")
+                    logger.info("DashScope API connection test succeeded")
                     return True
                 else:
-                    logger.error("DashScope API测试返回空响应")
+                    logger.error("DashScope API test returned empty response")
                     return False
                     
             except Exception as e:
-                logger.error(f"DashScope API测试失败: {sanitize_exception_text(e)}")
+                logger.error(f"DashScope API test failed: {sanitize_exception_text(e)}")
                 return False
                 
         except Exception as e:
-            logger.error(f"DashScope连接测试失败: {sanitize_exception_text(e)}")
+            logger.error(f"DashScope connection test failed: {sanitize_exception_text(e)}")
             return False
     
     def get_available_models(self) -> List[ModelInfo]:
@@ -741,7 +741,7 @@ def _native_llm_response(resp: Any, model: str) -> LLMResponse:
                 model=model,
                 finish_reason=getattr(output, "finish_reason", None),
             )
-        logger.warning("API请求成功，但输出为空。")
+        logger.warning("API request succeeded, but output is empty.")
         return LLMResponse(content="")
     code = getattr(resp, "code", "N/A")
     message = getattr(resp, "message", "未知API错误")
@@ -906,7 +906,7 @@ class OpenAIProvider(LLMProvider):
                             if self.base_url:
                                 direct_kwargs["base_url"] = self.base_url
                             direct_client = openai.OpenAI(**direct_kwargs)
-                            logger.info("系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(model))
+                            logger.info("System proxy connection failed; retrying once with direct connection (%s)", sanitize_model(model))
                             response = create_openai_chat(
                                 direct_client,
                                 payload,
@@ -920,14 +920,14 @@ class OpenAIProvider(LLMProvider):
                         if payload.get("max_tokens") is not None and getattr(error, "status_code", None) == 400 \
                                 and asks_for_max_completion_tokens(error):
                             retry_payload = to_max_completion_tokens(payload)
-                            logger.info("模型 %s 不支持 max_tokens，改用 max_completion_tokens 重试一次", sanitize_model(model))
+                            logger.info("Model %s rejected max_tokens; retrying once with max_completion_tokens", sanitize_model(model))
                         elif (
                             getattr(error, "status_code", None) == 400
                             and "response_format" in payload
                             and _rejects_response_format_400(error)
                         ):
                             retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                            logger.info("接口拒绝 response_format 参数，移除后重试一次 (%s)", sanitize_model(model))
+                            logger.info("Endpoint rejected response_format; retrying once without it (%s)", sanitize_model(model))
                         elif getattr(error, "status_code", None) == 400 and (
                             _strip_thinking_extra_body(payload) is not None
                             or _rejects_thinking_param(error)
@@ -936,16 +936,16 @@ class OpenAIProvider(LLMProvider):
                             retry_payload = _strip_thinking_extra_body(payload)
                             if retry_payload is not None:
                                 stripped_thinking = True
-                                logger.info("接口拒绝关闭思考参数，移除 thinking/enable_thinking 后重试一次 (%s)", sanitize_model(model))
+                                logger.info("Endpoint rejected disable-thinking parameter; retrying once without thinking/enable_thinking (%s)", sanitize_model(model))
                             elif is_local_url(self.base_url) and _strip_ollama_options_extra_body(payload) is not None:
                                 retry_payload = _strip_ollama_options_extra_body(payload)
-                                logger.info("本地接口返回 400，移除 options.num_ctx 后重试一次 (%s)", sanitize_model(model))
+                                logger.info("Local endpoint returned 400; retrying once without options.num_ctx (%s)", sanitize_model(model))
                             elif is_local_url(self.base_url) and payload.get("stream") is True:
                                 retry_payload = {**payload, "stream": False}
-                                logger.info("本地接口返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                                logger.info("Local endpoint returned 400; retrying once without streaming (%s)", sanitize_model(model))
                             elif is_local_url(self.base_url) and "response_format" in payload:
                                 retry_payload = {k: v for k, v in payload.items() if k != "response_format"}
-                                logger.info("本地接口返回 400，移除 response_format 后重试一次 (%s)", sanitize_model(model))
+                                logger.info("Local endpoint returned 400; retrying once without response_format (%s)", sanitize_model(model))
                         if retry_payload is None:
                             raise
                         # The manager reserved the first SDK call, not this compatibility
@@ -967,7 +967,7 @@ class OpenAIProvider(LLMProvider):
                                 and effective_payload.get("stream") is True
                                 and consume_chunk_call()
                             ):
-                                logger.info("本地接口移除思考参数后仍返回 400，改用非流式重试一次 (%s)", sanitize_model(model))
+                                logger.info("Local endpoint still returned 400 after removing thinking param; retrying once without streaming (%s)", sanitize_model(model))
                                 effective_payload = {**effective_payload, "stream": False}
                                 response = create_openai_chat(
                                     client, effective_payload,
@@ -989,7 +989,7 @@ class OpenAIProvider(LLMProvider):
                 from backend.core.llm_degrade import consume_chunk_call
                 from backend.core.llm_stream import buffered_completion
                 if consume_chunk_call():
-                    logger.info("流式响应返回空正文，改用非流式整包重试一次 (%s)", sanitize_model(model))
+                    logger.info("Streaming response returned empty content; retrying once without streaming (%s)", sanitize_model(model))
                     non_stream_payload = {**effective_payload, "stream": False}
                     use_buffered = hasattr(getattr(getattr(client, "chat", None), "completions", None), "with_streaming_response")
                     if use_buffered:
@@ -1028,7 +1028,7 @@ class OpenAIProvider(LLMProvider):
         except Exception as e:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(e)
-            logger.error("OpenAI调用失败: %s", sanitize_exception_text(e))
+            logger.error("OpenAI call failed: %s", sanitize_exception_text(e))
             raise log_safe_exception(e) from None
     
     def test_connection(self) -> bool:
@@ -1037,16 +1037,16 @@ class OpenAIProvider(LLMProvider):
             # 官方 OpenAI 才校验 key 格式；兼容服务的 key 五花八门（甚至不需要）
             if not self.is_custom_endpoint:
                 if not self.api_key or len(self.api_key.strip()) < 10:
-                    logger.error("OpenAI API Key为空或过短")
+                    logger.error("OpenAI API Key is empty or too short")
                     return False
                 if not self.api_key.startswith("sk-"):
-                    logger.warning("OpenAI API Key格式可能不正确，期望以'sk-'开头")
+                    logger.warning("OpenAI API Key format may be invalid; expected prefix 'sk-'")
             
             # 真实小请求：额度只剩一点时 max_tokens=1 也能通过。推理型号的输出上限也算推理 token。
             response = self.call("测试", max_tokens=256 if uses_max_completion_tokens(self.model_name, self.base_url) else 16)
             return bool(response and str(response.content or "").strip())
         except Exception as e:
-            logger.error("OpenAI连接测试失败 (base_url_host=%s): %s",
+            logger.error("OpenAI connection test failed (base_url_host=%s): %s",
                          hostname_of_base_url(self.base_url or OPENAI_OFFICIAL_BASE_URL),
                          sanitize_exception_text(e))
             return False
@@ -1223,7 +1223,7 @@ class GeminiProvider(LLMProvider):
                 except requests.exceptions.RequestException as first_exc:
                     if not _should_retry_direct_without_proxy(first_exc, self.base_url):
                         raise
-                    logger.info("Gemini 系统代理连接失败，尝试直连重试一次 (%s)", sanitize_model(target_model))
+                    logger.info("Gemini system proxy connection failed; retrying once with direct connection (%s)", sanitize_model(target_model))
                     with requests.Session() as direct_session:
                         direct_session.trust_env = False
                         try:
@@ -1251,7 +1251,7 @@ class GeminiProvider(LLMProvider):
                 result = None
                 for candidate in fallbacks:
                     logger.info(
-                        "Gemini 模型 %s 返回 HTTP %s，自动回退至 %s 重试",
+                        "Gemini model %s returned HTTP %s; falling back to %s",
                         sanitize_model(model),
                         status,
                         candidate,
@@ -1290,7 +1290,7 @@ class GeminiProvider(LLMProvider):
                     'timeout' if isinstance(e, requests.Timeout) else 'connection error')
                 transport.retry_after = retry_after_from_error(e)
                 e = transport
-            logger.error(f"Gemini调用失败: {sanitize_exception_text(e)}")
+            logger.error(f"Gemini call failed: {sanitize_exception_text(e)}")
             raise log_safe_exception(e) from None
     
     def test_connection(self) -> bool:
@@ -1303,7 +1303,7 @@ class GeminiProvider(LLMProvider):
                 return True
             return False
         except Exception as e:
-            logger.error(f"Gemini连接测试失败: {sanitize_exception_text(e)}")
+            logger.error(f"Gemini connection test failed: {sanitize_exception_text(e)}")
             return False
     
     def get_available_models(self) -> List[ModelInfo]:
@@ -1354,7 +1354,7 @@ class SiliconFlowProvider(LLMProvider):
         except Exception as e:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(e)
-            logger.error(f"硅基流动调用失败: {sanitize_exception_text(e)}")
+            logger.error(f"SiliconFlow call failed: {sanitize_exception_text(e)}")
             raise log_safe_exception(e) from None
     
     def test_connection(self) -> bool:
@@ -1367,7 +1367,7 @@ class SiliconFlowProvider(LLMProvider):
                 return True
             return False
         except Exception as e:
-            logger.error(f"硅基流动连接测试失败: {sanitize_exception_text(e)}")
+            logger.error(f"SiliconFlow connection test failed: {sanitize_exception_text(e)}")
             return False
     
     def get_available_models(self) -> List[ModelInfo]:
@@ -1443,7 +1443,7 @@ class ChatGPTSubscriptionProvider(LLMProvider):
                 upstream_code = getattr(exc, "upstream_code", "") or exc.code
                 transport.body = {"error": {"code": upstream_code, "message": exc.message}}
             logger.error(
-                "ChatGPT Subscription 调用失败: %s (code=%s http_status=%s)",
+                "ChatGPT Subscription call failed: %s (code=%s http_status=%s)",
                 sanitize_exception_text(transport),
                 exc.code,
                 inferred_status,
@@ -1452,7 +1452,7 @@ class ChatGPTSubscriptionProvider(LLMProvider):
         except Exception as e:
             from backend.core.job_budget import promote_if_budget_spent
             promote_if_budget_spent(e)
-            logger.error("ChatGPT Subscription 调用失败: %s (exc=%s)", sanitize_exception_text(e), type(e).__name__)
+            logger.error("ChatGPT Subscription call failed: %s (exc=%s)", sanitize_exception_text(e), type(e).__name__)
             raise log_safe_exception(e) from None
 
     def test_connection(self) -> bool:
@@ -1460,7 +1460,7 @@ class ChatGPTSubscriptionProvider(LLMProvider):
             response = self.call("Reply OK.")
             return bool(response and str(response.content or "").strip())
         except Exception as e:
-            logger.error("ChatGPT Subscription 连接测试失败: %s", sanitize_exception_text(e))
+            logger.error("ChatGPT Subscription connection test failed: %s", sanitize_exception_text(e))
             return False
 
     def get_available_models(self) -> List[ModelInfo]:
@@ -1510,6 +1510,6 @@ class LLMProviderFactory:
                 temp_provider = provider_class("dummy_key", "dummy_model")
                 models[provider_type] = temp_provider.get_available_models()
             except Exception as e:
-                logger.warning(f"无法获取{provider_type.value}的模型列表: {sanitize_exception_text(e)}")
+                logger.warning(f"Failed to list models for {provider_type.value}: {sanitize_exception_text(e)}")
                 models[provider_type] = []
         return models

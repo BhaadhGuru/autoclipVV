@@ -33,24 +33,24 @@ router = APIRouter(prefix="/publish", tags=["publish"])
 
 
 class UploadPostConfigBody(BaseModel):
-    api_key: str | None = Field(None, description="Upload-Post API Key；不传则保留已有的")
-    user: str | None = Field(None, description="默认 profile（Upload-Post 里的 user）")
+    api_key: str | None = Field(None, description="Upload-Post API key; omit to preserve existing key")
+    user: str | None = Field(None, description="Default profile (user in Upload-Post)")
 
 
 class BilibiliConfigBody(BaseModel):
-    cookie: str = Field(..., description="浏览器请求头里的 Cookie，需含 SESSDATA、bili_jct、DedeUserID")
+    cookie: str = Field(..., description="Browser request Cookie header containing SESSDATA, bili_jct, and DedeUserID")
 
 
 class BilibiliPublishBody(BaseModel):
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="已完成的 B站自动成片版本；传入时不重新导出")
+    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="Completed Bilibili auto-rendered variant ID; skips re-export when provided")
     title: str | None = None
     description: str | None = None
     subtitles: bool = True
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
-    visibility: str = Field("private", description="private 仅自己 / public 公开")
-    tid: int = Field(bili.DEFAULT_TID, ge=1, le=99999, description="B 站投稿分区 ID，默认 21（生活·日常）")
+    visibility: str = Field("private", description="private (only me) / public")
+    tid: int = Field(bili.DEFAULT_TID, ge=1, le=99999, description="Bilibili category TID, default 21 (Daily Life)")
 
 
 class ZernioConfigBody(BaseModel):
@@ -67,14 +67,14 @@ class ZernioPublishBody(BaseModel):
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
-    visibility: str = Field("private", description="private 仅自己 / public 公开")
-    tiktok_consent: bool = Field(False, description="发布到 TikTok 前需确认视频预览并同意发布条款")
+    visibility: str = Field("private", description="private (only me) / public")
+    tiktok_consent: bool = Field(False, description="Requires preview confirmation and publish terms agreement before posting to TikTok")
 
 
 class BlueskyConfigBody(BaseModel):
-    handle: str = Field(..., description="Bluesky Handle，例如 name.bsky.social")
+    handle: str = Field(..., description="Bluesky handle, e.g. name.bsky.social")
     app_password: str = Field(..., description="Bluesky App Password")
-    pds_url: str | None = Field(None, description="可选自定义 PDS 地址，默认 https://bsky.social")
+    pds_url: str | None = Field(None, description="Optional custom PDS URL, default https://bsky.social")
 
 
 class BlueskyPublishBody(BaseModel):
@@ -86,44 +86,44 @@ class BlueskyPublishBody(BaseModel):
     title_card: bool = True
     scheduled_date: str | None = None
     timezone: str | None = None
-    visibility: str = Field("public", description="Bluesky 仅支持 public 公开帖子")
+    visibility: str = Field("public", description="Bluesky supports public posts only")
 
 
 class PublishBody(BaseModel):
     platforms: list[str] = Field(..., description="tiktok / instagram / youtube / facebook / linkedin / x / threads / pinterest / bluesky …")
-    user: str | None = Field(None, description="Upload-Post profile；不填用配置里的默认值")
-    preset: str | None = Field(None, description="发布导出预设；不填按平台自动选（竖屏平台 shorts，否则 original）")
-    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="已完成的自动平台成片版本；传入时不重新导出")
-    title: str | None = Field(None, description="标题；不填用切片标题")
-    description: str | None = Field(None, description="YouTube / LinkedIn / Facebook / Pinterest 的描述")
+    user: str | None = Field(None, description="Upload-Post profile; defaults to configured user")
+    preset: str | None = Field(None, description="Publish export preset; defaults by platform (shorts for vertical platforms, else original)")
+    output_variant_id: str | None = Field(None, pattern=r'^[a-zA-Z0-9_-]{1,100}$', description="Completed auto-rendered platform variant ID; skips re-export when provided")
+    title: str | None = Field(None, description="Post title; defaults to clip title")
+    description: str | None = Field(None, description="Description for YouTube / LinkedIn / Facebook / Pinterest")
     subtitles: bool = True
     title_card: bool = True
-    scheduled_date: str | None = Field(None, description="ISO-8601 定时发布")
-    timezone: str | None = Field(None, description="IANA 时区，配合 scheduled_date")
-    extra: dict[str, Any] = Field(default_factory=dict, description="平台专属字段透传，如 privacy_level、privacyStatus、facebook_page_id、pinterest_board_id")
+    scheduled_date: str | None = Field(None, description="ISO-8601 scheduled publish timestamp")
+    timezone: str | None = Field(None, description="IANA timezone used with scheduled_date")
+    extra: dict[str, Any] = Field(default_factory=dict, description="Platform-specific passthrough fields such as privacy_level, privacyStatus, facebook_page_id, pinterest_board_id")
 
 
 class CoverConfigBody(BaseModel):
     enabled: bool | None = None
     provider: str | None = Field(None, description="openai / seedream / dashscope")
     model: str | None = None
-    api_key: str | None = Field(None, description="不传则保留已有密钥")
+    api_key: str | None = Field(None, description="Omit to preserve existing key")
     base_url: str | None = None
     ocr_model: str | None = None
-    allow_send_frame: bool | None = Field(None, description="是否允许把视频帧发给封面生图服务，默认开")
-    mode: str | None = Field(None, description="text_model 跟随 AI 模型的服务商 / custom 单独配置")
+    allow_send_frame: bool | None = Field(None, description="Whether video frames may be sent to the cover image generation service; enabled by default")
+    mode: str | None = Field(None, description="text_model (follow AI model provider) / custom (configure separately)")
 
 
 class CoverGenerateBody(BaseModel):
     design: Options | None = None
-    platform: str = Field("bilibili", description="bilibili 横屏 / douyin 竖屏")
+    platform: str = Field("bilibili", description="bilibili (landscape) / douyin (portrait)")
     title: str | None = None
     subtitle: str | None = None
     badge: str | None = None
     content_type: str | None = Field(None, description="knowledge / interview / game / vlog / general")
     force_local: bool = False
     allow_reference_once: bool = False
-    sync: bool = Field(False, description="True 时同步生成（测试用）；默认后台任务")
+    sync: bool = Field(False, description="Run synchronously when True (for testing); defaults to background task")
 
 
 def _bili_error(exc: Exception) -> HTTPException:

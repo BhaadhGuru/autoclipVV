@@ -30,13 +30,13 @@ export const useCollectionVideoDownload = () => {
           await projectApi.downloadVideo(projectId, undefined, collectionId)
           message.success(t("合集视频下载完成"))
         } catch (downloadError) {
-          console.error('下载失败:', downloadError)
+          console.error('Download failed:', downloadError)
           message.error(t("下载失败，请稍后重试"))
         }
       }, 1000)
       
     } catch (error) {
-      console.error('生成合集视频失败:', error)
+      console.error('Failed to generate collection video:', error)
       message.error(t("生成合集视频失败"))
     } finally {
       setIsGenerating(false)

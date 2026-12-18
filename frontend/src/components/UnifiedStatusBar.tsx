@@ -48,7 +48,7 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
     // 如果已有进度且已到达终态，则不启动轮询
     if (progress && (isCompleted(progress.stage) || isFailed(progress.message))) {
       if (isPolling) {
-        console.log(`进度已终态，停止轮询: ${projectId}`)
+        console.log(`Progress reached terminal state; stopping polling: ${projectId}`)
         stopPolling()
         setIsPolling(false)
       }
@@ -56,18 +56,18 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
     }
 
     if ((status === 'processing' || status === 'pending') && !isPolling) {
-      console.log(`开始轮询处理进度: ${projectId}`)
+      console.log(`Starting processing progress polling: ${projectId}`)
       startPolling([projectId], 5000) // 5秒轮询一次，减少频繁请求
       setIsPolling(true)
     } else if (status !== 'processing' && status !== 'pending' && isPolling) {
-      console.log(`停止轮询处理进度: ${projectId}`)
+      console.log(`Stopping processing progress polling: ${projectId}`)
       stopPolling()
       setIsPolling(false)
     }
 
     return () => {
       if (isPolling) {
-        console.log(`清理轮询: ${projectId}`)
+        console.log(`Cleaning up polling: ${projectId}`)
         stopPolling()
         setIsPolling(false)
       }
@@ -88,30 +88,30 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
       let cancelled = false
       const pollDownloadProgress = async () => {
         try {
-          console.log(`轮询下载进度: ${projectId}`)
+          console.log(`Polling download progress: ${projectId}`)
           const response = await fetch(apiConfigManager.buildUrl(`/projects/${projectId}`))
           if (cancelled || !response.ok) {
             if (!cancelled && !response.ok) {
-              console.error('获取项目数据失败:', response.status, response.statusText)
+              console.error('Failed to fetch project data:', response.status, response.statusText)
             }
             return
           }
           const projectData = await response.json()
           if (cancelled) return
-          console.log('项目数据:', projectData)
+          console.log('Project data:', projectData)
           const newProgress = readDownloadProgress(projectData)
-          console.log(`下载进度更新: ${newProgress}%`)
+          console.log(`Download progress updated: ${newProgress}%`)
           setPolledProgress(newProgress)
           onDownloadProgressUpdate?.(newProgress)
 
           if (newProgress >= 100) {
-            console.log('下载完成，切换到处理状态')
+            console.log('Download complete; switching to processing state')
             setTimeout(() => {
               onStatusChange?.('processing')
             }, 1000)
           }
         } catch (error) {
-          if (!cancelled) console.error('获取下载进度失败:', error)
+          if (!cancelled) console.error('Failed to fetch download progress:', error)
         }
       }
 
@@ -134,7 +134,7 @@ export const UnifiedStatusBar: React.FC<UnifiedStatusBarProps> = ({
       // 进度到达终态时，立刻停止轮询并同步状态
       if (isCompleted(progress.stage) || isFailed(progress.message)) {
         if (isPolling) {
-          console.log(`进度达到终态，停止轮询: ${projectId}`)
+          console.log(`Progress reached terminal state; stopping polling: ${projectId}`)
           stopPolling()
           setIsPolling(false)
         }

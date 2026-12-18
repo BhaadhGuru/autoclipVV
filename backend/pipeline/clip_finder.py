@@ -289,6 +289,32 @@ MINIMAL_PROMPT = (
 )
 
 
+PROMPT_EN = (
+    'You are a short-form video editor selecting all standalone clip-worthy moments from a full interview/podcast/speech transcript.\n'
+    'Each line in `rows` is formatted as "row_index|start_time|text", ordered chronologically (subtitles are often split mid-sentence).\n'
+    'Selection criteria: informational value (original insight, concrete takeaways), emotional resonance (clear point of view), shareability (quotable moments), and structural completeness.\n'
+    'Cut-point rules (critical): each clip must be a complete Q&A or complete thought—start at the first sentence of the question or point, and end only after the answer finishes; '
+    'never stop mid-sentence, never cut right as the speaker begins answering, never end on the host\'s next question, and exclude opening small talk or transitions into the next topic.\n'
+    'Duration: each clip {min_sec}–{max_sec}s, ideally {target_lo}–{target_hi}s (measured by row start timestamps, ending at the start time of row `end + 1`); '
+    'stop once an answer finishes instead of padding with the next question; split overly long answers at natural paragraph breaks.\n'
+    '{long_rule}'
+    'Quantity: pick {count_lo}–{count_hi} non-overlapping clips from this window; quality over quantity.\n'
+    'For each clip provide: start / end (inclusive start/end row indices), '
+    'title ({lang_rule} concise viral title, <= 80 characters, faithful to the transcript without exaggeration or fabrication), '
+    'reason ({lang_rule} concise recommendation reason highlighting the core takeaway), '
+    'score (0.0–1.0 overall viral potential; >= 0.7 means publishable).\n'
+    'Return strictly JSON: {{"clips":[{{"start":0,"end":0,"title":"...","reason":"...","score":0.0}}]}}'
+)
+
+
+MINIMAL_PROMPT_EN = (
+    'Select {count_lo}-{count_hi} clips ({min_sec}-{max_sec}s) from subtitle rows (row_index|time|text).\n'
+    '{long_rule}'
+    '{lang_rule}\n'
+    'Return strict JSON only, no other text: {{"clips":[{{"start":0,"end":10,"title":"Compelling title","reason":"Core highlight","score":0.8}}]}}'
+)
+
+
 def _clock(sec: float) -> str:
     sec = int(sec)
     return f'{sec // 3600}:{sec % 3600 // 60:02d}:{sec % 60:02d}' if sec >= 3600 else f'{sec // 60}:{sec % 60:02d}'
@@ -391,10 +417,23 @@ def _window_count(profile: DurationProfile, share: float) -> tuple[int, int]:
     return max(1, round(lo * share)), max(2, round(hi * share))
 
 
-def _platform_rule(platform_min_sec: float | None, platform_min_label: str) -> str:
+def _platform_rule(
+    platform_min_sec: float | None,
+    platform_min_label: str,
+    *,
+    output_language: str | None = None,
+) -> str:
     """One sentence naming a long-form platform's hard minimum. Empty when no long platform was requested."""
     if not platform_min_sec:
         return ''
+    from backend.core.output_language import is_zh, resolve_output_language
+    lang = resolve_output_language(output_language, fallback="zh")
+    if not is_zh(lang):
+        label = platform_min_label or 'the long-form platform'
+        return (
+            f'Platform duration: {label} requires at least one clip >= {int(platform_min_sec)}s fitting within the source duration; '
+            'keep all other clips within the short-form duration range above instead of stretching every clip.\n'
+        )
     label = platform_min_label or '长视频平台'
     return (
         f'平台时长：{label}要求至少一条片段不少于 {int(platform_min_sec)} 秒，且整段落在素材时长之内；'
@@ -414,11 +453,19 @@ def _wait_before_retry(seconds: float, stopped: threading.Event) -> None:
 
 def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, metadata_dir: Path | None = None,
                window: WindowSize | None = None, platform_min_sec: float | None = None,
-               platform_min_label: str = '') -> list[dict[str, Any]]:
+               platform_min_label: str = '', output_language: str | None = None) -> list[dict[str, Any]]:
     """Titled clips (legacy `step4_titles.json` shape) from one pass over the transcript.
 
     `window` defaults to `window_size()` (smaller windows for local models)."""
     from .concurrency import map_chunks
+    from backend.core.output_language import is_zh, resolve_output_language
+    resolved_lang = resolve_output_language(output_language, fallback="zh")
+    use_zh = is_zh(resolved_lang)
+    lang_rule = (
+        'Write title and reason strictly in English; do not emit any Chinese characters.'
+        if resolved_lang == 'en'
+        else f"Write title and reason strictly in language '{resolved_lang}'; do not fall back to Chinese."
+    )
     rows = [{'start': to_seconds(e['start_time']), 'end': to_seconds(e['end_time']), 'text': str(e.get('text') or '').strip()}
             for e in srt_entries if str(e.get('text') or '').strip()]
     if not rows:
@@ -481,16 +528,27 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
         first, last = span
         share = min(1.0, (rows[last]['end'] - rows[first]['start']) / total)
         count_lo, count_hi = _window_count(profile, share)
-        prompt = PROMPT.format(min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec, target_lo=profile.target_clip_sec[0],
-                               target_hi=profile.target_clip_sec[1], count_lo=count_lo, count_hi=count_hi,
-                               long_rule=_platform_rule(platform_min_sec, platform_min_label))
-        minimal_prompt = MINIMAL_PROMPT.format(
-            min_sec=profile.min_clip_sec,
-            max_sec=profile.max_clip_sec,
-            count_lo=count_lo,
-            count_hi=count_hi,
-            long_rule=_platform_rule(platform_min_sec, platform_min_label),
-        )
+        long_rule = _platform_rule(platform_min_sec, platform_min_label, output_language=resolved_lang)
+        if use_zh:
+            prompt = PROMPT.format(
+                min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec,
+                target_lo=profile.target_clip_sec[0], target_hi=profile.target_clip_sec[1],
+                count_lo=count_lo, count_hi=count_hi, long_rule=long_rule,
+            )
+            minimal_prompt = MINIMAL_PROMPT.format(
+                min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec,
+                count_lo=count_lo, count_hi=count_hi, long_rule=long_rule,
+            )
+        else:
+            prompt = PROMPT_EN.format(
+                min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec,
+                target_lo=profile.target_clip_sec[0], target_hi=profile.target_clip_sec[1],
+                count_lo=count_lo, count_hi=count_hi, long_rule=long_rule, lang_rule=lang_rule,
+            )
+            minimal_prompt = MINIMAL_PROMPT_EN.format(
+                min_sec=profile.min_clip_sec, max_sec=profile.max_clip_sec,
+                count_lo=count_lo, count_hi=count_hi, long_rule=long_rule, lang_rule=lang_rule,
+            )
         active_prompt = prompt
         payload = {'rows': '\n'.join(f"{i}|{_clock(rows[i]['start'])}|{rows[i]['text']}" for i in range(first, last + 1))}
         format_attempts = 0
@@ -525,7 +583,12 @@ def find_clips(srt_entries: list[dict[str, Any]], call, *, threshold: float, met
                     return None
                 # Retry with ultra-compact prompt so smaller local/relay models reliably emit valid JSON.
                 active_prompt = minimal_prompt
-                payload = {**payload, 'previous_error': '上一次返回不合格。请严格按格式、行号和中文标题要求重新返回。'}
+                retry_hint = (
+                    '上一次返回不合格。请严格按格式、行号和中文标题要求重新返回。'
+                    if use_zh
+                    else f'Previous response was invalid. Return strict JSON following the schema, valid row indices, and {lang_rule}'
+                )
+                payload = {**payload, 'previous_error': retry_hint}
             except (JobDurationExceeded, JobStopped, ProjectDeleted, ServiceRestarted):
                 raise
             except Exception as error:

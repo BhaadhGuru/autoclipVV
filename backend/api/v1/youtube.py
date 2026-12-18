@@ -90,7 +90,7 @@ async def parse_youtube_video(
 ):
     """解析YouTube视频信息"""
     try:
-        logger.info(f"开始解析YouTube视频: {url}")
+        logger.info(f"Parsing YouTube video: {url}")
         
         # 简单的URL验证
         if "youtube.com" not in url and "youtu.be" not in url:
@@ -139,7 +139,7 @@ async def parse_youtube_video(
                 from backend.services import ytdlp_runtime
                 env = ytdlp_runtime.subprocess_env(env)
 
-                logger.info(f"执行命令: {' '.join(cmd)}")
+                logger.info(f"Executing command: {' '.join(cmd)}")
                 result = subprocess.run(
                     cmd,
                     capture_output=True,
@@ -151,10 +151,10 @@ async def parse_youtube_video(
                     env=env
                 )
 
-                logger.info(f"命令返回码: {result.returncode}")
-                logger.info(f"命令输出(前200字): {result.stdout[:200]}...")
+                logger.info(f"Command exit code: {result.returncode}")
+                logger.info(f"Command output (first 200 chars): {result.stdout[:200]}...")
                 if result.stderr:
-                    logger.info(f"命令错误: {result.stderr}")
+                    logger.info(f"Command stderr: {result.stderr}")
 
                 if result.returncode != 0:
                     raise Exception(f"yt-dlp failed: {result.stderr or result.stdout}")
@@ -173,7 +173,7 @@ async def parse_youtube_video(
         loop = asyncio.get_event_loop()
         info_dict = await loop.run_in_executor(None, extract_info_sync, url, browser)
         
-        logger.info(f"YouTube视频信息解析成功: {info_dict.get('title', 'Unknown')}")
+        logger.info(f"YouTube video info parsed: {info_dict.get('title', 'Unknown')}")
         
         return {
             "success": True,
@@ -192,14 +192,14 @@ async def parse_youtube_video(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"解析YouTube视频失败: {str(e)}")
+        logger.error(f"Failed to parse YouTube video: {str(e)}")
         raise HTTPException(status_code=500, detail=f"解析失败: {str(e)}")
 
 @router.post("/download")
 async def create_youtube_download_task(request: YouTubeDownloadRequest):
     """创建YouTube视频下载任务 - 立即创建项目"""
     try:
-        logger.info(f"创建YouTube下载任务: {request.url}")
+        logger.info(f"Creating YouTube download task: {request.url}")
         
         # 先获取视频信息以获取缩略图
         import yt_dlp
@@ -256,11 +256,11 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
                         # 转换为base64
                         thumbnail_base64 = base64.b64encode(response.content).decode('utf-8')
                         thumbnail_data = f"data:image/jpeg;base64,{thumbnail_base64}"
-                        logger.info(f"YouTube缩略图获取成功: {video_info.get('title', 'Unknown')}")
+                        logger.info(f"Fetched YouTube thumbnail: {video_info.get('title', 'Unknown')}")
                     else:
-                        logger.warning(f"下载YouTube缩略图失败: {response.status_code}")
+                        logger.warning(f"Failed to download YouTube thumbnail: {response.status_code}")
                 except Exception as e:
-                    logger.error(f"处理YouTube缩略图失败: {e}")
+                    logger.error(f"Failed to process YouTube thumbnail: {e}")
                     # 缩略图处理失败不影响主流程
             
             # 创建项目数据
@@ -293,7 +293,7 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
             if thumbnail_data:
                 project.thumbnail = thumbnail_data
                 db.commit()
-                logger.info(f"项目 {project_id} 缩略图已设置")
+                logger.info(f"Project {project_id} thumbnail set")
             
             # 创建项目目录
             from ...core.path_utils import get_project_directory
@@ -301,7 +301,7 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
             raw_dir = project_dir / "raw"
             raw_dir.mkdir(parents=True, exist_ok=True)
             
-            logger.info(f"项目已创建: {project_id}")
+            logger.info(f"Project created: {project_id}")
             
             # 生成下载任务ID
             task_id = str(uuid.uuid4())
@@ -344,7 +344,7 @@ async def create_youtube_download_task(request: YouTubeDownloadRequest):
             db.close()
         
     except Exception as e:
-        logger.error(f"创建YouTube下载任务失败: {str(e)}")
+        logger.error(f"Failed to create YouTube download task: {str(e)}")
         raise HTTPException(status_code=500, detail=f"创建任务失败: {str(e)}")
 
 @router.get("/tasks/{task_id}")
@@ -390,13 +390,13 @@ def save_project_download_progress(project_id: str, progress: float, message: st
                     project.status = ProjectStatus.PENDING
                 
                 db.commit()
-                logger.info(f"项目 {project_id} 下载进度更新: {progress}% - {message}")
+                logger.info(f"Project {project_id} download progress: {progress}% - {message}")
                 
         finally:
             db.close()
             
     except Exception as e:
-        logger.error(f"更新项目下载进度失败: {e}")
+        logger.error(f"Failed to update project download progress: {e}")
 
 
 # 下载阶段在总进度里占 30%→60%
@@ -512,7 +512,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
         
         # 如果没有字幕文件，优先使用Whisper生成字幕
         if not subtitle_path:
-            logger.info("优先使用Whisper生成高质量字幕")
+            logger.info("Preferring Whisper for high-quality subtitle generation")
             # 更新项目进度
             await update_project_download_progress(project_id, 70.0, "正在使用Whisper生成字幕...")
             
@@ -527,7 +527,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                 # 可以根据视频标题判断内容类型
                 # 这里可以添加更智能的内容类型判断逻辑
                 
-                logger.info(f"使用Whisper生成字幕 - 语言: {language}, 模型: {model}")
+                logger.info(f"Generating subtitles with Whisper - language: {language}, model: {model}")
                 
                 generated_subtitle = generate_subtitle_for_video(
                     video_file_path,
@@ -535,34 +535,34 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                     model=model
                 )
                 subtitle_path = str(generated_subtitle)
-                logger.info(f"Whisper字幕生成成功: {subtitle_path}")
+                logger.info(f"Whisper subtitle generation succeeded: {subtitle_path}")
                 
                 # 更新项目进度
                 await update_project_download_progress(project_id, 90.0, "字幕生成完成，正在准备处理...")
                 
             except SpeechRecognitionError as e:
-                logger.warning("Whisper字幕生成失败: %s", e)
+                logger.warning("Whisper subtitle generation failed: %s", e)
                 whisper_error = str(e)
                 # Whisper失败时，尝试多种策略获取平台字幕作为备用
-                logger.info("尝试下载平台字幕作为备用方案")
+                logger.info("Trying platform subtitle download as fallback")
                 try:
                     subtitle_path = await _try_youtube_subtitle_strategies(request.url, download_dir, request.browser)
                     if subtitle_path:
-                        logger.info(f"备用字幕获取成功: {subtitle_path}")
+                        logger.info(f"Fallback subtitle download succeeded: {subtitle_path}")
                     else:
-                        logger.warning("所有字幕获取策略都失败了")
+                        logger.warning("All subtitle acquisition strategies failed")
                         subtitle_path = None
                         subtitle_error = whisper_error
                 except Exception as backup_error:
-                    logger.warning("备用字幕获取也失败: %s", type(backup_error).__name__)
+                    logger.warning("Fallback subtitle download also failed: %s", type(backup_error).__name__)
                     subtitle_path = None
                     subtitle_error = whisper_error
             except Exception as e:
-                logger.warning("生成字幕过程中发生未知错误: %s", type(e).__name__)
+                logger.warning("Unexpected error during subtitle generation: %s", type(e).__name__)
                 subtitle_path = None
                 subtitle_error = "本地 Whisper 生成字幕失败。请到「设置 → 默认模型 → 语音转字幕」确认模型已下载，并检查视频有可播放的音轨。"
         
-        logger.info(f"下载完成 - 视频文件: {video_path}, 字幕文件: {subtitle_path}")
+        logger.info(f"Download complete - video: {video_path}, subtitle: {subtitle_path}")
         
         # 更新项目信息（项目已在开始时创建）
         from ...services.project_service import ProjectService
@@ -612,7 +612,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                     # 重命名视频文件为input.mp4
                     new_video_path = raw_dir / "input.mp4"
                     shutil.move(str(video_file_path), str(new_video_path))
-                    logger.info(f"视频文件已移动到: {new_video_path}")
+                    logger.info(f"Video file moved to: {new_video_path}")
                     
                     # 更新项目中的视频路径
                     project.video_path = str(new_video_path)
@@ -624,7 +624,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                     # 重命名字幕文件为input.srt
                     new_subtitle_path = raw_dir / "input.srt"
                     shutil.move(str(subtitle_file_path), str(new_subtitle_path))
-                    logger.info(f"字幕文件已移动到: {new_subtitle_path}")
+                    logger.info(f"Subtitle file moved to: {new_subtitle_path}")
                     
                     # 更新项目处理配置中的字幕路径
                     from ...services.download_progress import save_processing_config
@@ -636,7 +636,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
             # 检查字幕文件是否存在，如果不存在则标记项目为失败
             srt_file_path = raw_dir / "input.srt"
             if not srt_file_path.exists():
-                logger.error(f"字幕文件不存在: {srt_file_path}，项目将标记为失败状态")
+                logger.error(f"Subtitle file missing: {srt_file_path}; marking project failed")
                 from ...schemas.project import ProjectStatus
                 project.status = ProjectStatus.FAILED
                 from ...services.download_progress import save_processing_config
@@ -656,7 +656,7 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                 # 更新项目下载进度为失败
                 await update_project_download_progress(project_id, 0.0, "下载失败：字幕文件不存在")
                 
-                logger.info(f"YouTube下载任务失败: {task_id}, 项目ID: {project.id}, 原因: 字幕文件不存在")
+                logger.info(f"YouTube download task failed: {task_id}, project_id: {project.id}, reason: subtitle file missing")
                 return
             
             # 更新项目下载进度为完成
@@ -668,17 +668,17 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
             download_tasks[task_id].project_id = str(project.id)
             download_tasks[task_id].updated_at = datetime.now().isoformat()
             
-            logger.info(f"YouTube下载任务完成: {task_id}, 项目ID: {project.id}")
+            logger.info(f"YouTube download task completed: {task_id}, project_id: {project.id}")
 
             from ...schemas.project import ProjectStatus
             project.status = ProjectStatus.PENDING
             db.commit()
 
-            logger.info(f"YouTube项目 {project.id} 下载完成，等待自动化流水线启动")
+            logger.info(f"YouTube project {project.id} download complete; awaiting auto-pipeline start")
             saved_project_id = str(project.id)
 
         except Exception as e:
-            logger.error(f"创建项目失败: {str(e)}")
+            logger.error(f"Failed to create project: {str(e)}")
             # 即使处理启动失败，也要返回下载成功
             # 用户可以通过重试按钮重新启动处理
             saved_project_id = None
@@ -691,16 +691,16 @@ async def process_youtube_download_task(task_id: str, request: YouTubeDownloadRe
                 from ...services.auto_pipeline_service import auto_pipeline_service
                 pipeline_result = await auto_pipeline_service.auto_start_pipeline(saved_project_id)
                 if pipeline_result['status'] == 'started':
-                    logger.info(f"YouTube项目 {saved_project_id} 自动化流水线已启动: {pipeline_result}")
+                    logger.info(f"YouTube project {saved_project_id} auto-pipeline started: {pipeline_result}")
                 else:
-                    logger.warning(f"YouTube项目 {saved_project_id} 自动化流水线启动结果: {pipeline_result}")
+                    logger.warning(f"YouTube project {saved_project_id} auto-pipeline start result: {pipeline_result}")
             except Exception as e:
-                logger.error(f"启动YouTube项目 {saved_project_id} 自动化流水线失败: {str(e)}")
+                logger.error(f"Failed to start auto-pipeline for YouTube project {saved_project_id}: {str(e)}")
                 # 即使处理启动失败，也要返回下载成功
                 # 用户可以通过重试按钮重新启动处理
             
     except Exception as e:
-        logger.error(f"处理下载任务失败: {str(e)}")
+        logger.error(f"Download task failed: {str(e)}")
         download_tasks[task_id].status = "failed"
         download_tasks[task_id].error_message = str(e)
         download_tasks[task_id].progress = 0.0
@@ -719,20 +719,20 @@ async def _try_youtube_subtitle_strategies(url: str, download_dir: Path, browser
         try:
             subtitle_path = await strategy()
             if subtitle_path:
-                logger.info(f"YouTube备用字幕策略成功")
+                logger.info("YouTube fallback subtitle strategy succeeded")
                 return subtitle_path
         except Exception as e:
-            logger.warning(f"YouTube备用字幕策略失败: {e}")
+            logger.warning(f"YouTube fallback subtitle strategy failed: {e}")
             continue
     
-    logger.warning("所有YouTube字幕获取策略都失败了")
+    logger.warning("All YouTube subtitle acquisition strategies failed")
     return ""
 
 
 async def _try_download_with_different_formats(url: str, download_dir: Path, browser: Optional[str] = None) -> str:
     """尝试下载不同格式的字幕"""
     import asyncio
-    logger.info("尝试下载不同格式的YouTube字幕...")
+    logger.info("Trying different YouTube subtitle formats...")
     
     formats = ['srt', 'vtt', 'json3']
     
@@ -777,7 +777,7 @@ async def _try_download_with_different_formats(url: str, download_dir: Path, bro
                 return subtitle_path
                 
         except Exception as e:
-            logger.debug(f"尝试格式 {fmt} 失败: {e}")
+            logger.debug(f"Format {fmt} attempt failed: {e}")
             continue
     
     return ""
@@ -786,7 +786,7 @@ async def _try_download_with_different_formats(url: str, download_dir: Path, bro
 async def _try_download_with_different_langs(url: str, download_dir: Path, browser: Optional[str] = None) -> str:
     """尝试下载不同语言的字幕"""
     import asyncio
-    logger.info("尝试下载不同语言的YouTube字幕...")
+    logger.info("Trying different YouTube subtitle languages...")
     
     lang_combinations = [
         ['en', 'en-US'],      # 英文
@@ -829,7 +829,7 @@ async def _try_download_with_different_langs(url: str, download_dir: Path, brows
                 return str(subtitle_files[0])
                 
         except Exception as e:
-            logger.debug(f"尝试语言 {langs} 失败: {e}")
+            logger.debug(f"Language {langs} attempt failed: {e}")
             continue
     
     return ""
@@ -838,7 +838,7 @@ async def _try_download_with_different_langs(url: str, download_dir: Path, brows
 async def _try_extract_from_metadata(url: str, download_dir: Path, browser: Optional[str] = None) -> str:
     """尝试从视频元数据中提取字幕信息"""
     import asyncio
-    logger.info("尝试从YouTube视频元数据提取字幕信息...")
+    logger.info("Extracting subtitle info from YouTube video metadata...")
     
     try:
         ydl_opts = {
@@ -864,14 +864,14 @@ async def _try_extract_from_metadata(url: str, download_dir: Path, browser: Opti
         auto_subtitles = info_dict.get('automatic_captions', {})
         
         if subtitles or auto_subtitles:
-            logger.info(f"发现YouTube字幕信息: {list(subtitles.keys()) + list(auto_subtitles.keys())}")
+            logger.info(f"Found YouTube subtitle tracks: {list(subtitles.keys()) + list(auto_subtitles.keys())}")
             # 这里可以进一步处理字幕信息，但目前返回空字符串
             return ""
         
         return ""
         
     except Exception as e:
-        logger.debug(f"提取YouTube视频元数据失败: {e}")
+        logger.debug(f"Failed to extract YouTube video metadata: {e}")
         return ""
 
 
@@ -919,8 +919,8 @@ async def _convert_vtt_to_srt(vtt_path: str, srt_path: str):
         with open(srt_path, 'w', encoding='utf-8') as srt_file:
             srt_file.write('\n'.join(srt_lines))
             
-        logger.info(f"VTT转SRT转换成功: {vtt_path} -> {srt_path}")
+        logger.info(f"VTT to SRT conversion succeeded: {vtt_path} -> {srt_path}")
         
     except Exception as e:
-        logger.error(f"VTT转SRT转换失败: {e}")
+        logger.error(f"VTT to SRT conversion failed: {e}")
         raise

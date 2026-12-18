@@ -104,12 +104,12 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
       // 优先使用后端提供的缩略图
       if (project.thumbnail) {
         setVideoThumbnail(project.thumbnail)
-        console.log(`使用后端提供的缩略图: ${project.id}`)
+        console.log(`Using backend-provided thumbnail: ${project.id}`)
         return
       }
       
       if (!project.video_path) {
-        console.log('项目没有视频路径:', project.id)
+        console.log('Project has no video path:', project.id)
         return
       }
       
@@ -138,7 +138,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           
           try {
             const videoUrl = path
-            console.log('尝试加载视频:', videoUrl)
+            console.log('Trying to load video:', videoUrl)
             
             await new Promise((resolve, reject) => {
               const timeoutId = setTimeout(() => {
@@ -147,7 +147,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
               
               video.onloadedmetadata = () => {
                 clearTimeout(timeoutId)
-                console.log('视频元数据加载成功:', videoUrl)
+                console.log('Video metadata loaded:', videoUrl)
                 video.currentTime = Math.min(5, video.duration / 4) // 取视频1/4处或5秒处的帧
               }
               
@@ -203,7 +203,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
               
               video.onerror = (error) => {
                 clearTimeout(timeoutId)
-                console.error('视频加载失败:', videoUrl, error)
+                console.error('Failed to load video:', videoUrl, error)
                 reject(error)
               }
               
@@ -212,16 +212,16 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
             
             break // 如果成功加载，跳出循环
           } catch (error) {
-            console.warn(`路径 ${path} 加载失败:`, error)
+            console.warn(`Failed to load path ${path}:`, error)
             continue // 尝试下一个路径
           }
         }
         
         if (!videoLoaded) {
-          console.error('所有视频路径都加载失败')
+          console.error('All video paths failed to load')
         }
       } catch (error) {
-        console.error('生成缩略图时发生错误:', error)
+        console.error('Error generating thumbnail:', error)
       } finally {
         setThumbnailLoading(false)
       }

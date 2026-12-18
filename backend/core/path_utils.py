@@ -33,6 +33,25 @@ def get_project_root() -> Path:
     # 如果没找到，使用默认路径
     return Path(__file__).parent.parent.parent
 
+def _is_dir_writable(path: Path) -> bool:
+    """Return True if ``path`` can be created and written to by the current user."""
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".write_probe_{os.getpid()}.tmp"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+def _windows_appdata_dir() -> Path:
+    appdata = os.getenv("APPDATA") or os.getenv("LOCALAPPDATA")
+    if appdata:
+        return Path(appdata) / "AutoClip"
+    return Path.home() / "AppData" / "Roaming" / "AutoClip"
+
+
 def get_data_directory() -> Path:
     """获取数据目录"""
     configured_data_dir = os.getenv("AUTOCLIP_DATA_DIR")
@@ -43,9 +62,10 @@ def get_data_directory() -> Path:
         if app_dir:
             data_dir = Path(app_dir).expanduser()
         elif os.name == "nt":
-            # On Windows workstations running from a project drive (e.g. E:\Projects\autoclip),
-            # keep heavy data/weights/renders on the project drive rather than C:\Users\...\AppData.
-            data_dir = get_project_root() / "data"
+            # Prefer <project_root>/data on writable source/workstation drives (e.g. E:\Projects\autoclip),
+            # but fall back safely to %APPDATA%\AutoClip if installed in read-only Program Files.
+            candidate = get_project_root() / "data"
+            data_dir = candidate if _is_dir_writable(candidate) else _windows_appdata_dir()
         else:
             data_dir = Path("~/Library/Application Support/AutoClip").expanduser()
     else:

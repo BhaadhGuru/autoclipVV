@@ -114,3 +114,21 @@ def test_unified_paths_storage_and_temp_follow_autoclip_data_dir(tmp_path, monke
     monkeypatch.setenv("AUTOCLIP_DATA_DIR", str(other_data))
     assert upm.data_directory == other_data
     assert path_utils.get_temp_directory() == other_data / "temp"
+
+
+def test_windows_desktop_readonly_project_root_falls_back_to_appdata(tmp_path, monkeypatch):
+    monkeypatch.delenv("AUTOCLIP_DATA_DIR", raising=False)
+    monkeypatch.delenv("AUTOCLIP_APP_DIR", raising=False)
+    monkeypatch.setenv("AUTOCLIP_DESKTOP_MODE", "true")
+    fake_appdata = tmp_path / "roaming"
+    monkeypatch.setenv("APPDATA", str(fake_appdata))
+    monkeypatch.setattr(path_utils.os, "name", "nt")
+    monkeypatch.setattr(path_utils, "get_project_root", lambda: tmp_path / "ProgramFilesAutoClip")
+
+    # Writable project drive stays on project_root / data
+    monkeypatch.setattr(path_utils, "_is_dir_writable", lambda p: True)
+    assert path_utils.get_data_directory() == tmp_path / "ProgramFilesAutoClip" / "data"
+
+    # Read-only install dir (e.g. C:\Program Files\AutoClip) falls back to %APPDATA%\AutoClip
+    monkeypatch.setattr(path_utils, "_is_dir_writable", lambda p: False)
+    assert path_utils.get_data_directory() == fake_appdata / "AutoClip"

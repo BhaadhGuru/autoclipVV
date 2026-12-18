@@ -722,7 +722,7 @@ export const projectApi = {
       })
       return response.data
     } catch (error: any) {
-      console.error('下载失败:', error)
+      console.error('Download failed:', error)
       trackProcessingFailed({
         stage: 'export',
         message: error?.message,

@@ -51,6 +51,13 @@ PRESET_CONSUMERS = (
 )
 
 
+def _utf8_subprocess_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    return env
+
+
 def _check_version_parity() -> tuple[bool, dict[str, Any]]:
     versions: dict[str, str | None] = {}
 
@@ -72,11 +79,13 @@ def _check_version_parity() -> tuple[bool, dict[str, Any]]:
     unique = {v for v in versions.values() if v}
     bump_script = ROOT / "scripts" / "bump_version.py"
     bump_ok = True
-    bump_msg = ""
+    bump_targets = 0
+    bump_error = ""
     if bump_script.is_file():
         proc = subprocess.run(
             [sys.executable, str(bump_script), "--check"],
             cwd=str(ROOT),
+            env=_utf8_subprocess_env(),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -84,9 +93,15 @@ def _check_version_parity() -> tuple[bool, dict[str, Any]]:
             timeout=15,
         )
         bump_ok = proc.returncode == 0
-        bump_msg = (proc.stdout or proc.stderr or "").strip()
+        lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip()]
+        bump_targets = sum(1 for ln in lines if re.search(r"\d+\.\d+\.\d+", ln) and "一致" not in ln)
+        if not bump_ok:
+            bump_error = (proc.stderr or proc.stdout or "").strip()[-240:]
     ok = bool(versions) and all(versions.values()) and len(unique) == 1 and bump_ok
-    return ok, {"versions": versions, "aligned": ok, "bump_check": bump_msg}
+    detail: dict[str, Any] = {"versions": versions, "aligned": ok, "bump_targets_checked": bump_targets}
+    if bump_error:
+        detail["bump_error"] = bump_error
+    return ok, detail
 
 
 def _check_failure_catalog_locales() -> tuple[bool, dict[str, Any]]:
@@ -201,6 +216,7 @@ def _check_ci_guards() -> tuple[bool, dict[str, Any]]:
     proc = subprocess.run(
         [sys.executable, str(guard_script)],
         cwd=str(ROOT),
+        env=_utf8_subprocess_env(),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -328,14 +344,15 @@ def main() -> int:
     advisory = _check_toolchain_advisory()
     payload = {"ok": all_ok, "checks": checks, "advisory": advisory}
 
+    ensure_ascii = (sys.stdout.encoding or "").lower().replace("_", "-") not in ("utf-8", "utf8")
     if args.json:
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        print(json.dumps(payload, indent=2, ensure_ascii=ensure_ascii))
     else:
         status = "PASS" if all_ok else "FAIL"
         print(f"AutoClip Harness Check: {status}")
         for name, detail in checks.items():
             mark = "OK" if detail["ok"] else "FAIL"
-            print(f"  [{mark}] {name}: {json.dumps({k: v for k, v in detail.items() if k != 'ok'}, ensure_ascii=False)}")
+            print(f"  [{mark}] {name}: {json.dumps({k: v for k, v in detail.items() if k != 'ok'}, ensure_ascii=ensure_ascii)}")
         print(f"  [INFO] recommended_pytest: {advisory['recommended_pytest']}")
         print(f"  [INFO] ffmpeg: {advisory['ffmpeg']} (nvenc={advisory['nvenc_available']})")
         print(f"  [INFO] ollama: reachable={advisory['ollama_reachable']} models={advisory['ollama_models']}")

@@ -106,12 +106,12 @@ pub fn handle_backend_action_click(app: &AppHandle, action: &str) {
     match action {
         "stop_backend" => {
             if let Err(e) = backend_manager.stop() {
-                eprintln!("后端服务停止失败: {}", e);
+                eprintln!("Failed to stop backend service: {}", e);
             }
         }
         "restart_backend" => {
             if let Err(e) = backend_manager.restart(app.app_handle().clone()) {
-                eprintln!("后端服务重启失败: {}", e);
+                eprintln!("Failed to restart backend service: {}", e);
             }
         }
         _ => {}

@@ -117,7 +117,7 @@ class PipelineAdapter:
         try:
             db.close()
         except Exception:
-            logger.warning("关闭流水线数据库会话失败", exc_info=True)
+            logger.warning("Failed to close pipeline database session", exc_info=True)
 
     def __enter__(self):
         return self
@@ -140,7 +140,7 @@ class PipelineAdapter:
             if project and project.project_metadata:
                 category = project.project_metadata.get("video_category", "default") or "default"
         except Exception:
-            logger.warning("读取项目分类失败: %s", self.project_id, exc_info=True)
+            logger.warning("Failed to read project category: %s", self.project_id, exc_info=True)
         if self._owns_db and self.db is not None:
             try:
                 self.db.rollback()
@@ -280,13 +280,13 @@ class PipelineAdapter:
             处理结果
         """
         try:
-            logger.info(f"开始处理项目 {self.project_id}")
+            logger.info(f"Starting processing for project {self.project_id}")
             
             # 验证前置条件
             errors = self.validate_pipeline_prerequisites()
             if errors:
                 error_msg = "; ".join(errors)
-                logger.error(f"流水线前置条件验证失败: {error_msg}")
+                logger.error(f"Pipeline precondition validation failed: {error_msg}")
                 return {"status": "failed", "message": error_msg}
             
             # 执行6步流水线
@@ -303,7 +303,7 @@ class PipelineAdapter:
             
             for i, (step_name, step_desc, step_func) in enumerate(steps):
                 try:
-                    logger.info(f"执行步骤 {i+1}/{total_steps}: {step_desc}")
+                    logger.info(f"Executing step {i+1}/{total_steps}: {step_desc}")
                     
                     # 更新进度 - 步骤开始
                     progress = int((i / total_steps) * 100)
@@ -314,12 +314,12 @@ class PipelineAdapter:
                     
                     if result.get("status") == "failed":
                         error_msg = result.get("message", "步骤执行失败")
-                        logger.error(f"步骤 {step_name} 执行失败: {error_msg}")
+                        logger.error(f"Step {step_name} failed: {error_msg}")
                         return {"status": "failed", "message": f"{step_desc}失败: {error_msg}"}
                     
                     # 保存步骤结果
                     self.step_results[step_name] = result
-                    logger.info(f"步骤 {step_name} 执行成功")
+                    logger.info(f"Step {step_name} succeeded")
                     
                     # 更新进度 - 步骤完成
                     progress = int(((i + 1) / total_steps) * 100)
@@ -336,7 +336,7 @@ class PipelineAdapter:
             # 保存结果到数据库
             await self._save_results_to_database()
             
-            logger.info(f"项目 {self.project_id} 处理完成")
+            logger.info(f"Project {self.project_id} processing completed")
             return {
                 "status": "success",
                 "message": "项目处理完成",
@@ -404,7 +404,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result, "output_path": str(output_path)}
             
         except Exception as e:
-            logger.error(f"步骤1执行失败: {e}")
+            logger.error(f"Step 1 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _execute_step2(self) -> Dict[str, Any]:
@@ -429,7 +429,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result, "output_path": str(output_path)}
             
         except Exception as e:
-            logger.error(f"步骤2执行失败: {e}")
+            logger.error(f"Step 2 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _execute_step3(self) -> Dict[str, Any]:
@@ -454,7 +454,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result, "output_path": str(output_path)}
             
         except Exception as e:
-            logger.error(f"步骤3执行失败: {e}")
+            logger.error(f"Step 3 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _execute_step4(self) -> Dict[str, Any]:
@@ -479,7 +479,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result, "output_path": str(output_path)}
             
         except Exception as e:
-            logger.error(f"步骤4执行失败: {e}")
+            logger.error(f"Step 4 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _execute_step5(self) -> Dict[str, Any]:
@@ -504,7 +504,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result, "output_path": str(output_path)}
             
         except Exception as e:
-            logger.error(f"步骤5执行失败: {e}")
+            logger.error(f"Step 5 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _execute_step6(self) -> Dict[str, Any]:
@@ -534,7 +534,7 @@ class PipelineAdapter:
             return {"status": "success", "result": result}
             
         except Exception as e:
-            logger.error(f"步骤6执行失败: {e}")
+            logger.error(f"Step 6 failed: {e}")
             return {"status": "failed", "message": str(e)}
     
     async def _update_progress(self, progress: int, message: str):
@@ -547,7 +547,7 @@ class PipelineAdapter:
                 task.current_step = message
                 task.updated_at = datetime.utcnow()
                 self.db.commit()
-                logger.info(f"任务 {self.task_id} 进度已更新: {progress}% - {message}")
+                logger.info(f"Task {self.task_id} progress updated: {progress}% - {message}")
             
             # 调用进度回调
             if self.progress_callback:
@@ -560,12 +560,12 @@ class PipelineAdapter:
                         # 同步回调函数 - 注意参数顺序：project_id, progress, message
                         self.progress_callback(self.project_id, progress, message)
                 except Exception as callback_error:
-                    logger.error(f"进度回调执行失败: {callback_error}")
+                    logger.error(f"Progress callback failed: {callback_error}")
                 
         except Exception as e:
-            logger.error(f"更新进度失败: {e}")
+            logger.error(f"Failed to update progress: {e}")
             import traceback
-            logger.error(f"错误详情: {traceback.format_exc()}")
+            logger.error(f"Error details: {traceback.format_exc()}")
     
     async def _save_results_to_database(self):
         """保存结果到数据库"""
@@ -575,13 +575,13 @@ class PipelineAdapter:
             if project:
                 project.status = "completed"
                 self.db.commit()
-                logger.info(f"项目 {self.project_id} 状态已更新为已完成")
+                logger.info(f"Project {self.project_id} status updated to completed")
             
             # 同步切片和合集数据到数据库
             await self._sync_clips_and_collections_to_database()
                 
         except Exception as e:
-            logger.error(f"保存结果到数据库失败: {e}")
+            logger.error(f"Failed to save results to database: {e}")
     
     async def _sync_clips_and_collections_to_database(self):
         """同步切片和合集数据到数据库"""
@@ -643,10 +643,10 @@ class PipelineAdapter:
                         clips_count += 1
                         
                     except Exception as e:
-                        logger.error(f"同步切片失败: {e}")
+                        logger.error(f"Failed to sync clips: {e}")
                         continue
                 
-                logger.info(f"同步了 {clips_count} 个切片到数据库")
+                logger.info(f"Synced {clips_count} clips to database")
             
             # 同步合集数据
             collections_metadata_file = self.project_paths["metadata_dir"] / "collections_metadata.json"
@@ -693,17 +693,17 @@ class PipelineAdapter:
                         collections_count += 1
                         
                     except Exception as e:
-                        logger.error(f"同步合集失败: {e}")
+                        logger.error(f"Failed to sync collections: {e}")
                         continue
                 
-                logger.info(f"同步了 {collections_count} 个合集到数据库")
+                logger.info(f"Synced {collections_count} collections to database")
             
             # 提交事务
             self.db.commit()
-            logger.info(f"项目 {self.project_id} 数据同步完成")
+            logger.info(f"Data sync completed for project {self.project_id}")
             
         except Exception as e:
-            logger.error(f"同步数据到数据库失败: {e}")
+            logger.error(f"Failed to sync data to database: {e}")
             self.db.rollback()
     
     def _parse_time(self, time_str: str) -> float:

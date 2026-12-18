@@ -101,6 +101,15 @@ PROMPT_FILES = {
     "clustering": PROMPT_DIR / "主题聚类.txt",
     "collection_title": PROMPT_DIR / "collection_title.txt"
 }
+PROMPT_FILE_NAMES_EN = {
+    "outline": "outline.txt",
+    "timeline": "timeline.txt",
+    "recommendation": "recommendation.txt",
+    "title": "title.txt",
+    "clustering": "clustering.txt",
+    "collection_title": "collection_title.txt",
+}
+PROMPT_FILES_EN = {k: PROMPT_DIR / "en" / v for k, v in PROMPT_FILE_NAMES_EN.items()}
 
 # API配置
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "")
@@ -373,11 +382,35 @@ class ConfigManager:
         }
 
 # 根据视频分类获取prompt文件路径
-def get_prompt_files(video_category: str = VideoCategory.DEFAULT) -> Dict[str, Path]:
+def get_prompt_files(
+    video_category: str = VideoCategory.DEFAULT,
+    output_language: Optional[str] = None,
+) -> Dict[str, Path]:
     """
     根据视频分类获取对应的prompt文件路径
     如果分类专用的prompt文件不存在，则回退到默认prompt文件
     """
+    from backend.core.output_language import is_zh, resolve_output_language
+
+    lang = resolve_output_language(output_language, fallback="zh")
+    if not is_zh(lang):
+        category_val = video_category.value if isinstance(video_category, Enum) else str(video_category or "")
+        localized: Dict[str, Path] = {}
+        for key, default_path in PROMPT_FILES.items():
+            en_name = PROMPT_FILE_NAMES_EN.get(key, default_path.name)
+            cat_file = (
+                PROMPT_DIR / "en" / category_val / en_name
+                if category_val and category_val != VideoCategory.DEFAULT.value
+                else None
+            )
+            if cat_file is not None and cat_file.exists():
+                localized[key] = cat_file
+            elif (PROMPT_DIR / "en" / en_name).exists():
+                localized[key] = PROMPT_DIR / "en" / en_name
+            else:
+                localized[key] = default_path
+        return localized
+
     category_prompt_dir = PROMPT_DIR / video_category
     default_prompt_files = PROMPT_FILES.copy()
     

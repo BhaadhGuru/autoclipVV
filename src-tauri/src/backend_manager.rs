@@ -86,7 +86,7 @@ impl BackendManager {
             return Ok(());
         }
         if status.is_running {
-            return Err("后端服务已在运行".to_string());
+            return Err("Backend service is already running".to_string());
         }
         if !recovering {
             self.intentional_stop.store(false, Ordering::SeqCst);
@@ -192,7 +192,7 @@ impl BackendManager {
                         Err(error) => {
                             let _ = child.kill();
                             let _ = child.wait();
-                            return Err(format!("无法管理后端进程生命周期: {error}"));
+                            return Err(format!("Failed to manage backend process lifecycle: {error}"));
                         }
                     }
                 }
@@ -242,7 +242,7 @@ impl BackendManager {
 
                 Ok(())
             }
-            Err(e) => Err(format!("启动后端服务失败: {}", e)),
+            Err(e) => Err(format!("Failed to start backend service: {}", e)),
         }
     }
 
@@ -283,7 +283,7 @@ impl BackendManager {
                 if let Err(error) = child.kill() {
                     // Retain ownership if termination failed so it can be retried.
                     *process = Some(child);
-                    return Err(format!("停止后端服务失败: {error}"));
+                    return Err(format!("Failed to stop backend service: {error}"));
                 }
             }
             let _ = child.wait();
@@ -296,7 +296,7 @@ impl BackendManager {
     pub fn restart(&self, app_handle: AppHandle) -> Result<(), String> {
         // 先停止
         if let Err(e) = self.stop() {
-            return Err(format!("停止后端服务失败: {}", e));
+            return Err(format!("Failed to stop backend service: {}", e));
         }
 
         // 等待一秒
@@ -400,7 +400,7 @@ impl BackendManager {
             }
         }
 
-        Err("找不到可用的 Python 环境或后端代码".to_string())
+        Err("Could not find a usable Python environment or backend code".to_string())
     }
 
     fn exe_name(base: &str) -> String {
@@ -647,8 +647,8 @@ impl BackendManager {
         crash_recovery.store(true, Ordering::SeqCst);
         match app_handle.state::<BackendManager>().start(app_handle.clone()) {
             Ok(()) => {}
-            Err(error) if error.contains("已在运行") => {}
-            Err(error) => eprintln!("自动重启后端失败: {error}"),
+            Err(error) if error.contains("already running") => {}
+            Err(error) => eprintln!("Failed to auto-restart backend: {error}"),
         }
     }
 
@@ -710,7 +710,7 @@ impl BackendManager {
                 let already = crash_restarts.load(Ordering::SeqCst);
                 if !should_auto_restart(intentional_stop.load(Ordering::SeqCst), already) {
                     if !intentional_stop.load(Ordering::SeqCst) {
-                        eprintln!("后端进程已退出，自动重启次数已用尽");
+                        eprintln!("Backend process exited; auto-restart attempts exhausted");
                         if let (Some(dir), Some(st)) = (marker_dir.as_deref(), exit_status.as_ref()) {
                             let _ = record_crash_exit(dir, &instance_id, &crash_marker_text(st));
                         }
@@ -730,7 +730,7 @@ impl BackendManager {
                 }
                 let delay = crash_restart_delay(already);
                 eprintln!(
-                    "后端进程意外退出，{} 秒后自动重启（第 {} 次）",
+                    "Backend process exited unexpectedly; auto-restarting in {}s (attempt {})",
                     delay.as_secs(),
                     already + 1
                 );
@@ -745,8 +745,8 @@ impl BackendManager {
                 crash_recovery.store(true, Ordering::SeqCst);
                 match app_handle.state::<BackendManager>().start(app_handle.clone()) {
                     Ok(()) => {}
-                    Err(error) if error.contains("已在运行") => {}
-                    Err(error) => eprintln!("自动重启后端失败: {error}"),
+                    Err(error) if error.contains("already running") => {}
+                    Err(error) => eprintln!("Failed to auto-restart backend: {error}"),
                 }
                 break;
             }
@@ -761,7 +761,7 @@ impl BackendManager {
             if port > 0 {
                 let addr = SocketAddr::from(([127, 0, 0, 1], port));
                 if TcpStream::connect_timeout(&addr, Duration::from_secs(2)).is_err() {
-                    eprintln!("后端健康检查失败: 端口 {} 不可连接", port);
+                    eprintln!("Backend health check failed: port {} is unreachable", port);
                 }
             }
         }
@@ -787,14 +787,14 @@ impl ShutdownIntent {
 /// 32 bytes from the OS CSPRNG, hex-encoded (64 chars). Fails the launch rather than fall back.
 fn new_local_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes).map_err(|_| "无法生成本地令牌".to_string())?;
+    getrandom::getrandom(&mut bytes).map_err(|_| "Failed to generate local token".to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// 16 bytes from the OS CSPRNG, hex (32 chars): the backend's per-launch instance id.
 fn new_instance_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
-    getrandom::getrandom(&mut bytes).map_err(|_| "无法生成实例标识".to_string())?;
+    getrandom::getrandom(&mut bytes).map_err(|_| "Failed to generate instance ID".to_string())?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 

@@ -103,24 +103,24 @@ const CollectionPreviewModal: React.FC<CollectionPreviewModalProps> = ({
   }
 
   const handleDragStart = () => {
-    console.log('拖拽开始')
+    console.log('Drag started')
     setDragging(true)
   }
 
   const handleDragEnd = async (result: DropResult) => {
-    console.log('拖拽结束:', result)
+    console.log('Drag ended:', result)
     
     // 无论如何都要清除拖拽状态
     setDragging(false)
     
     if (!result.destination || !latestCollection) {
-      console.log('拖拽取消或无目标位置')
+      console.log('Drag cancelled or no destination')
       return
     }
 
     // 检查是否真的有位置变化
     if (result.source.index === result.destination.index) {
-      console.log('位置未变化，跳过更新')
+      console.log('Position unchanged; skipping update')
       return
     }
 
@@ -128,8 +128,8 @@ const CollectionPreviewModal: React.FC<CollectionPreviewModalProps> = ({
     const [reorderedItem] = newClipIds.splice(result.source.index, 1)
     newClipIds.splice(result.destination.index, 0, reorderedItem)
 
-    console.log('原始顺序:', latestCollection.clip_ids)
-    console.log('新顺序:', newClipIds)
+    console.log('Original order:', latestCollection.clip_ids)
+    console.log('New order:', newClipIds)
     
     // 显示加载状态
     const hideLoading = message.loading(t("正在更新切片顺序..."), 0)
@@ -326,7 +326,7 @@ const CollectionPreviewModal: React.FC<CollectionPreviewModalProps> = ({
                             clipId={currentClip.id}
                             onTitleUpdate={(newTitle) => {
                               // 这里可以触发父组件的更新回调
-                              console.log('标题已更新:', newTitle)
+                              console.log('Title updated:', newTitle)
                             }}
                             style={{ color: 'var(--ac-ink)', fontSize: '16px', fontWeight: '500' }}
                           />

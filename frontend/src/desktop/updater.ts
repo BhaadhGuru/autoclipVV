@@ -52,7 +52,7 @@ export async function checkForUpdate(): Promise<AppUpdate | null> {
       try {
         await invoke('stop_backend_service', { reason: 'update' })
       } catch (error) {
-        console.warn('更新前停止后端失败，交给安装器处理', error)
+        console.warn('Failed to stop backend before update; delegating to installer', error)
       }
       try {
         await update.install()

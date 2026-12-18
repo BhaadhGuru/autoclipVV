@@ -18,26 +18,26 @@ logger = logging.getLogger(__name__)
 
 class DatabaseConfig(BaseModel):
     """数据库配置"""
-    url: str = Field(default="sqlite:///./data/autoclip.db", description="数据库连接URL")
-    echo: bool = Field(default=False, description="是否打印SQL语句")
-    pool_size: int = Field(default=5, description="连接池大小")
-    max_overflow: int = Field(default=10, description="最大溢出连接数")
+    url: str = Field(default="sqlite:///./data/autoclip.db", description="Database connection URL")
+    echo: bool = Field(default=False, description="Whether to echo SQL statements")
+    pool_size: int = Field(default=5, description="Connection pool size")
+    max_overflow: int = Field(default=10, description="Max overflow connections")
 
 
 class RedisConfig(BaseModel):
     """Redis配置"""
-    url: str = Field(default="redis://localhost:6379/0", description="Redis连接URL")
-    max_connections: int = Field(default=10, description="最大连接数")
-    socket_timeout: int = Field(default=5, description="Socket超时时间")
+    url: str = Field(default="redis://localhost:6379/0", description="Redis connection URL")
+    max_connections: int = Field(default=10, description="Max connections")
+    socket_timeout: int = Field(default=5, description="Socket timeout in seconds")
 
 
 class APIConfig(BaseModel):
     """API配置"""
-    dashscope_api_key: str = Field(default="", description="DashScope API密钥")
-    model_name: str = Field(default="qwen-plus", description="模型名称")
-    max_tokens: int = Field(default=4096, description="最大token数")
-    timeout: int = Field(default=30, description="API超时时间")
-    max_retries: int = Field(default=3, description="最大重试次数")
+    dashscope_api_key: str = Field(default="", description="DashScope API key")
+    model_name: str = Field(default="qwen-plus", description="Model name")
+    max_tokens: int = Field(default=4096, description="Max tokens")
+    timeout: int = Field(default=30, description="API timeout in seconds")
+    max_retries: int = Field(default=3, description="Max retries")
     
     @validator('max_tokens')
     def validate_max_tokens(cls, v):
@@ -54,18 +54,18 @@ class APIConfig(BaseModel):
 
 class ProcessingConfig(BaseModel):
     """处理配置"""
-    chunk_size: int = Field(default=5000, description="文本分块大小")
-    min_score_threshold: float = Field(default=0.7, description="最小评分阈值")
-    max_clips_per_collection: int = Field(default=5, description="每个合集最大切片数")
-    max_retries: int = Field(default=3, description="最大重试次数")
-    timeout_seconds: int = Field(default=30, description="处理超时时间")
+    chunk_size: int = Field(default=5000, description="Text chunk size")
+    min_score_threshold: float = Field(default=0.7, description="Minimum score threshold")
+    max_clips_per_collection: int = Field(default=5, description="Max clips per collection")
+    max_retries: int = Field(default=3, description="Max retries")
+    timeout_seconds: int = Field(default=30, description="Processing timeout in seconds")
     
     # 话题提取控制参数
-    min_topic_duration_minutes: int = Field(default=2, description="最小话题时长(分钟)")
-    max_topic_duration_minutes: int = Field(default=12, description="最大话题时长(分钟)")
-    target_topic_duration_minutes: int = Field(default=5, description="目标话题时长(分钟)")
-    min_topics_per_chunk: int = Field(default=3, description="每个分块最小话题数")
-    max_topics_per_chunk: int = Field(default=8, description="每个分块最大话题数")
+    min_topic_duration_minutes: int = Field(default=2, description="Minimum topic duration in minutes")
+    max_topic_duration_minutes: int = Field(default=12, description="Maximum topic duration in minutes")
+    target_topic_duration_minutes: int = Field(default=5, description="Target topic duration in minutes")
+    min_topics_per_chunk: int = Field(default=3, description="Minimum topics per chunk")
+    max_topics_per_chunk: int = Field(default=8, description="Maximum topics per chunk")
     
     @validator('min_score_threshold')
     def validate_score_threshold(cls, v):
@@ -82,29 +82,29 @@ class ProcessingConfig(BaseModel):
 
 class SpeechRecognitionConfig(BaseModel):
     """语音识别配置"""
-    method: str = Field(default="whisper_local", description="识别方法")
-    language: str = Field(default="auto", description="识别语言")
-    model: str = Field(default="base", description="模型大小")
-    timeout: int = Field(default=1000, description="识别超时时间")
+    method: str = Field(default="whisper_local", description="Recognition method")
+    language: str = Field(default="auto", description="Recognition language")
+    model: str = Field(default="base", description="Model size")
+    timeout: int = Field(default=1000, description="Recognition timeout in seconds")
 
 
 class BilibiliConfig(BaseModel):
     """B站配置"""
-    auto_upload: bool = Field(default=False, description="是否自动上传")
-    default_tid: int = Field(default=21, description="默认分区ID")
-    max_concurrent_uploads: int = Field(default=3, description="最大并发上传数")
-    upload_timeout_minutes: int = Field(default=30, description="上传超时时间(分钟)")
-    auto_generate_tags: bool = Field(default=True, description="是否自动生成标签")
-    tag_limit: int = Field(default=12, description="标签数量限制")
+    auto_upload: bool = Field(default=False, description="Whether to auto-upload")
+    default_tid: int = Field(default=21, description="Default category TID")
+    max_concurrent_uploads: int = Field(default=3, description="Max concurrent uploads")
+    upload_timeout_minutes: int = Field(default=30, description="Upload timeout in minutes")
+    auto_generate_tags: bool = Field(default=True, description="Whether to auto-generate tags")
+    tag_limit: int = Field(default=12, description="Max tag count")
 
 
 class LoggingConfig(BaseModel):
     """日志配置"""
-    level: str = Field(default="INFO", description="日志级别")
-    format: str = Field(default="%(asctime)s - %(name)s - %(levelname)s - %(message)s", description="日志格式")
-    file: str = Field(default="backend.log", description="日志文件")
-    max_size: int = Field(default=10 * 1024 * 1024, description="日志文件最大大小(字节)")
-    backup_count: int = Field(default=5, description="日志文件备份数量")
+    level: str = Field(default="INFO", description="Log level")
+    format: str = Field(default="%(asctime)s - %(name)s - %(levelname)s - %(message)s", description="Log format")
+    file: str = Field(default="backend.log", description="Log file")
+    max_size: int = Field(default=10 * 1024 * 1024, description="Max log file size in bytes")
+    backup_count: int = Field(default=5, description="Log file backup count")
 
 
 class PathConfig(BaseModel):
@@ -135,9 +135,9 @@ class UnifiedConfig(BaseSettings):
     )
     
     # 环境配置
-    environment: str = Field(default="development", description="运行环境")
-    debug: bool = Field(default=True, description="调试模式")
-    encryption_key: str = Field(default="", description="加密密钥")
+    environment: str = Field(default="development", description="Runtime environment")
+    debug: bool = Field(default=True, description="Debug mode")
+    encryption_key: str = Field(default="", description="Encryption key")
     
     # 子配置
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)

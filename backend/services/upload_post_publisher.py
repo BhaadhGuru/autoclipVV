@@ -103,7 +103,7 @@ def load_config() -> UploadPostConfig:
             if data.get("base_url") and not os.getenv("UPLOAD_POST_API_BASE"):
                 base_url = str(data["base_url"]).rstrip("/")
         except (OSError, ValueError) as e:
-            logger.warning("读取 %s 失败: %s", path, e)
+            logger.warning("Failed to read %s: %s", path, e)
 
     user = env_user or file_user
     if env_key:
@@ -453,7 +453,7 @@ def publish_clip(req: PublishRequest, config: UploadPostConfig | None = None,
     headers = _headers(cfg)
     headers["Idempotency-Key"] = request_id
 
-    logger.info("Upload-Post 提交: clip=%s platforms=%s user=%s preset=%s file=%s",
+    logger.info("Upload-Post submit: clip=%s platforms=%s user=%s preset=%s file=%s",
                 req.clip_id, platforms, user, preset, video_path.name)
     with video_path.open("rb") as handle:
         resp = (session or requests.Session()).post(
@@ -652,7 +652,7 @@ def _run_job(job_id: str, req: PublishRequest) -> None:
         result = publish_clip(req)
         job.update(status="submitted", stage="submitted", request_id=result["request_id"], result=result)
     except Exception as exc:
-        logger.exception("Upload-Post 发布失败")
+        logger.exception("Upload-Post publish failed")
         job.update(status="failed", error=str(exc)[:500])
     _remember_job(job)
 

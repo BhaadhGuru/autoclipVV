@@ -123,7 +123,7 @@ def _write_install_error(message: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((message or "安装失败")[:500], encoding="utf-8")
     except Exception as exc:  # noqa: BLE001
-        logger.warning("记录包装组件安装失败原因失败: %s", type(exc).__name__)
+        logger.warning("Failed to record packaging component install failure reason: %s", type(exc).__name__)
 
 
 def _clear_install_error() -> None:
@@ -248,7 +248,7 @@ def _playwright_importable() -> bool:
     except Exception as exc:
         missing = isinstance(exc, ModuleNotFoundError) and exc.name == IMPORT_NAME
         if not missing and not _runtime_import_error:
-            logger.warning("包装运行时导入失败: %s", type(exc).__name__)
+            logger.warning("Packaging runtime import failed: %s", type(exc).__name__)
         _runtime_import_error = "" if missing else (
             "包装运行时依赖加载失败。请重新安装高级包装组件后重启 AutoClip。"
         )
@@ -419,7 +419,7 @@ def effective_template(requested: str | None) -> str:
     try:
         ready = is_installed()
     except Exception:
-        logger.exception("包装运行时状态探测失败，改用 classic")
+        logger.exception("Packaging runtime status probe failed; falling back to classic")
         return CLASSIC
     return name if ready else CLASSIC
 
@@ -446,7 +446,7 @@ def get_status() -> dict[str, Any]:
         try:
             ready = is_installed()
         except Exception:
-            logger.exception("包装运行时状态探测失败")
+            logger.exception("Packaging runtime status probe failed")
             ready = False
             status["status"] = "error"
             status["message"] = _public_failure("包装组件状态读取失败。请重新安装高级包装组件。")
@@ -465,13 +465,13 @@ def get_status() -> dict[str, Any]:
     try:
         plan = browser_plan()
     except Exception:
-        logger.exception("包装浏览器探测失败")
+        logger.exception("Packaging browser probe failed")
         plan = {"ready": False, "mode": BROWSER_PACKAGE, "channel": None, "executable": None, "needs_download": True}
     host = None
     try:
         host = download_host()
     except Exception:
-        logger.exception("包装下载镜像探测失败")
+        logger.exception("Packaging download mirror probe failed")
     status["platform_supported"] = True
     status["packages"] = list(PACKAGES)
     status["browser_package"] = BROWSER_PACKAGE
@@ -567,7 +567,7 @@ def _stream(
         timeout = PIP_MIRROR_TIMEOUT_SECONDS
     if stall_timeout is None:
         stall_timeout = PIP_MIRROR_STALL_SECONDS
-    logger.info("包装组件: %s", " ".join(command))
+    logger.info("Packaging component command: %s", " ".join(command))
     proc = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace", bufsize=1, env=env,
@@ -580,7 +580,7 @@ def _stream(
             for line in iter(proc.stdout.readline, ""):
                 lines_out.put(line)
         except Exception:
-            logger.debug("包装组件输出读取中断", exc_info=True)
+            logger.debug("Packaging component output stream interrupted", exc_info=True)
         finally:
             lines_out.put(None)
 
@@ -597,13 +597,13 @@ def _stream(
             waits.append(last_output + stall_timeout - now)
         wait = min(waits) if waits else None
         if wait is not None and wait <= 0:
-            logger.warning("包装组件命令静默超时，已终止")
+            logger.warning("Packaging component command timed out silently; terminated")
             _stop_process(proc)
             return TIMEOUT_EXIT
         try:
             item = lines_out.get(timeout=wait)
         except queue.Empty:
-            logger.warning("包装组件命令静默超时，已终止")
+            logger.warning("Packaging component command timed out silently; terminated")
             _stop_process(proc)
             return TIMEOUT_EXIT
         if item is None:
@@ -638,7 +638,7 @@ def _run_plan(
             command = pip_command(value if isinstance(value, str) else None)
             attempt_env = env
         if index and failures:
-            logger.warning("包装组件 %s 从 %s 失败（%s），改用 %s", kind, plan[index - 1][0], failures[-1], label)
+            logger.warning("Packaging component %s failed from %s (%s); falling back to %s", kind, plan[index - 1][0], failures[-1], label)
             _set_state(message="官方源无响应，改用国内镜像…")
         code = _stream(command, attempt_env, progress, timeout=hard, stall_timeout=stall)
         if code == 0:
@@ -669,7 +669,7 @@ def _do_install(index_url: str | None) -> None:
                 message = _public_failure(_failure_message("pip", code, failures))
                 _write_install_error(message)
                 _set_state(status="error", message=message)
-                logger.error("包装组件 pip 安装失败: %s", "; ".join(failures) or code)
+                logger.error("Packaging component pip install failed: %s", "; ".join(failures) or code)
                 return
         plan = browser_plan()
         if plan["needs_download"]:
@@ -679,18 +679,18 @@ def _do_install(index_url: str | None) -> None:
                 message = _public_failure(_failure_message("browser", code, failures))
                 _write_install_error(message)
                 _set_state(status="error", message=message)
-                logger.error("chromium-headless-shell 安装失败: %s", "; ".join(failures) or code)
+                logger.error("chromium-headless-shell install failed: %s", "; ".join(failures) or code)
                 return
         if is_installed():
             _clear_install_error()
             _set_state(status="installed", progress=100, message="安装完成")
-            logger.info("高级包装组件安装完成，浏览器模式 %s", browser_plan()["mode"])
+            logger.info("Advanced packaging components installed; browser mode %s", browser_plan()["mode"])
         else:
             message = _public_failure("安装结束，但包装组件仍不可用")
             _write_install_error(message)
             _set_state(status="error", message=message)
     except Exception as exc:  # noqa: BLE001
-        logger.error("安装高级包装组件异常: %s", exc, exc_info=True)
+        logger.error("Failed to install advanced packaging components: %s", exc, exc_info=True)
         message = _public_failure("安装异常。请稍后重试，或继续使用经典模板出片。")
         _write_install_error(message)
         _set_state(status="error", message=message)
@@ -738,5 +738,5 @@ def uninstall() -> dict[str, Any]:
         _set_state(status="not_installed", progress=0, message="已卸载", log_tail="")
         return {"success": True, "message": "已卸载高级包装组件"}
     except Exception as exc:  # noqa: BLE001
-        logger.error("卸载高级包装组件失败: %s", type(exc).__name__)
+        logger.error("Failed to uninstall advanced packaging components: %s", type(exc).__name__)
         return {"success": False, "message": "卸载失败"}

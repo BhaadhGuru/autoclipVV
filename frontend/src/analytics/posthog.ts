@@ -404,7 +404,7 @@ export function initAnalytics(): void {
   publishConsent()
   if (!POSTHOG_KEY) {
     if (import.meta.env.DEV) {
-      console.info('[analytics] 未配置 VITE_PUBLIC_POSTHOG_KEY，埋点已禁用')
+      console.info('[analytics] VITE_PUBLIC_POSTHOG_KEY is not configured; analytics disabled')
     }
     return
   }

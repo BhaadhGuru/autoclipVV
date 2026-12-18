@@ -23,6 +23,8 @@ logger = failure_logger(__name__)
 
 class TimelineExtractor:
     """从大纲和SRT字幕中提取精确时间线"""
+
+    output_language: str = "zh"
     
     def __init__(self, metadata_dir: Path = None, prompt_files: Dict = None, output_language: Optional[str] = None):
         self.llm_client = LLMClient()
@@ -36,9 +38,13 @@ class TimelineExtractor:
         self.metadata_dir = metadata_dir
 
         # 加载提示词
-        if prompt_files is None and not is_zh(self.output_language):
-            from .prompts_en import timeline_prompt as _timeline_prompt_en
-            self.timeline_prompt = _timeline_prompt_en(self.output_language)
+        if not is_zh(self.output_language):
+            from .prompts_en import load_localized_prompt
+            self.timeline_prompt = load_localized_prompt(
+                "timeline",
+                output_language=self.output_language,
+                prompt_files=prompt_files,
+            )
         else:
             prompt_files_to_use = prompt_files if prompt_files is not None else PROMPT_FILES
             with open(prompt_files_to_use['timeline'], 'r', encoding='utf-8') as f:
@@ -58,7 +64,7 @@ class TimelineExtractor:
         - 缓存原始LLM响应，避免重复调用
         - 保存每个块的处理结果作为中间文件，增强健壮性
         """
-        logger.info("开始提取话题时间区间...")
+        logger.info("Starting topic timeline extraction...")
         # Counts and stable codes only: safe to share without subtitles, keys or paths.
         self.extraction_report = {"topics": len(outlines), "chunks": [], "parsed": 0, "output": 0}
         self._stamp_weak_local_timeline()
@@ -68,12 +74,12 @@ class TimelineExtractor:
                      "step2_extraction": self.extraction_report}, self.metadata_dir)
         
         if not outlines:
-            logger.warning("大纲数据为空，无法提取时间线。")
+            logger.warning("Outline data is empty; cannot extract timeline.")
             save_report({"step2_extraction": self.extraction_report}, self.metadata_dir)
             return []
 
         if not self.srt_chunks_dir.exists():
-            logger.error("SRT块目录不存在。请先运行Step 1。")
+            logger.error("SRT chunks directory does not exist. Run Step 1 first.")
             self.extraction_report["chunks"] = [{"outcome": "missing_subtitles"}]
             save_report({"step2_extraction": self.extraction_report}, self.metadata_dir)
             return []
@@ -95,7 +101,7 @@ class TimelineExtractor:
                 outlines_by_chunk[chunk_index].append(outline)
             else:
                 self.extraction_report["chunks"].append({"outcome": "missing_subtitles", "topics": 1})
-                logger.warning("  > 话题缺少 chunk_index，将被跳过。")
+                logger.warning("  > Topic missing chunk_index; skipping.")
 
         all_timeline_data = []
         current_srt_entries = []
@@ -116,7 +122,7 @@ class TimelineExtractor:
         def extract_chunk(item):
             chunk_index, chunk_outlines = item
             srt_entries, parsed = [], []
-            logger.info(f"处理块 {chunk_index}，其中包含 {len(chunk_outlines)} 个话题...")
+            logger.info(f"Processing chunk {chunk_index} with {len(chunk_outlines)} topics...")
             chunk_report = {"index": chunk_index, "topics": len(chunk_outlines),
                             "attempts": 0, "outcome": "missing_subtitles"}
             
@@ -131,14 +137,14 @@ class TimelineExtractor:
                 # 首先加载对应的SRT块文件，无论是否使用缓存都需要这些信息
                 srt_chunk_path = self.srt_chunks_dir / f"chunk_{chunk_index}.json"
                 if not srt_chunk_path.exists():
-                    logger.warning("  > 找不到对应的SRT块文件，跳过整个块。")
+                    logger.warning("  > Matching SRT chunk file not found; skipping chunk.")
                     return chunk_report, srt_entries, parsed
                 
                 with open(srt_chunk_path, 'r', encoding='utf-8') as f:
                     srt_chunk_data = json.load(f)
 
                 if not srt_chunk_data:
-                    logger.warning("  > SRT块文件为空，跳过整个块。")
+                    logger.warning("  > SRT chunk file is empty; skipping chunk.")
                     return chunk_report, srt_entries, parsed
 
                 srt_entries = srt_chunk_data
@@ -230,7 +236,7 @@ class TimelineExtractor:
                                 except Exception as call_error:
                                     if can_split and is_splittable_chunk_error(call_error):
                                         logger.warning(
-                                            "块 %s 时间线提取触发超时或超长（%d条/%d字），拆分为两半重试",
+                                            "Chunk %s timeline extraction timed out or exceeded context length (%d cues/%d chars); splitting into halves to retry",
                                             chunk_index, len(entries), len(srt_text),
                                         )
                                         merged, split_fail = _split_and_merge()
@@ -253,7 +259,7 @@ class TimelineExtractor:
                                     }
                                     if status is not None:
                                         slice_failure["http_status"] = status
-                                    logger.error("块 %s 模型调用失败: %s", chunk_index, sanitize_exception_text(call_error))
+                                    logger.error("Chunk %s model call failed: %s", chunk_index, sanitize_exception_text(call_error))
                                     break
                                 if raw_response:
                                     cache_file = self.llm_raw_output_dir / f"chunk_{slice_label}_attempt_{retry_count}.txt"
@@ -265,7 +271,7 @@ class TimelineExtractor:
                                     and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
                                 ):
                                     logger.warning(
-                                        "块 %s 时间线返回空截断响应（%d条/%d字），拆分为两半重试",
+                                        "Chunk %s timeline returned an empty truncated response (%d cues/%d chars); splitting into halves to retry",
                                         chunk_index, len(entries), len(srt_text),
                                     )
                                     merged, split_fail = _split_and_merge()
@@ -274,7 +280,7 @@ class TimelineExtractor:
                                     if split_fail:
                                         return [], split_fail
                                 chunk_report["outcome"] = "empty_response"
-                                logger.warning("块 %s 响应为空，跳过", chunk_index)
+                                logger.warning("Chunk %s returned an empty response; skipping", chunk_index)
                                 break
                             with parse_lock:  # the parser reports through instance state
                                 parsed_items = self._parse_and_validate_response(
@@ -289,7 +295,7 @@ class TimelineExtractor:
                                 and llm_usage.last_finish_reason() in _TRUNCATED_FINISH_REASONS
                             ):
                                 logger.warning(
-                                    "块 %s 时间线输出被截断（%d条/%d字），拆分为两半重试",
+                                    "Chunk %s timeline output truncated (%d cues/%d chars); splitting into halves to retry",
                                     chunk_index, len(entries), len(srt_text),
                                 )
                                 merged, split_fail = _split_and_merge()
@@ -308,10 +314,10 @@ class TimelineExtractor:
                             raise
                         except Exception as parse_error:
                             chunk_report["outcome"] = "chunk_error"
-                            logger.error("块 %s 第 %s 次解析失败: %s", chunk_index, retry_count + 1, sanitize_exception_text(parse_error))
+                            logger.error("Chunk %s parse attempt %s failed: %s", chunk_index, retry_count + 1, sanitize_exception_text(parse_error))
                         if retry_count == attempts - 1:
                             self._save_debug_response(raw_response, chunk_index, "final_parse_failure")
-                            logger.warning("块 %s 无有效时间线%s", chunk_index, "（缓存无效）" if use_cache else "")
+                            logger.warning("Chunk %s produced no valid timeline%s", chunk_index, " (invalid cache)" if use_cache else "")
                     return [], slice_failure
 
                 parsed_items, failure_info = _run_srt_slice(
@@ -327,7 +333,7 @@ class TimelineExtractor:
                             json.dumps(parsed_items, ensure_ascii=False, indent=2), encoding='utf-8'
                         )
                     except Exception as write_error:
-                        logger.warning("块 %s 诊断结果写入失败: %s", chunk_index, sanitize_exception_text(write_error))
+                        logger.warning("Chunk %s failed to write diagnostics: %s", chunk_index, sanitize_exception_text(write_error))
                 elif failure_info:
                     chunk_report.update(failure_info)
 
@@ -335,7 +341,7 @@ class TimelineExtractor:
                 raise
             except Exception as e:
                 chunk_report["outcome"] = "chunk_error"
-                logger.error(f"  > 处理块 {chunk_index} 时出错: {sanitize_exception_text(e)}")
+                logger.error(f"  > Error processing chunk {chunk_index}: {sanitize_exception_text(e)}")
                 return chunk_report, srt_entries, parsed
             return chunk_report, srt_entries, parsed
 
@@ -344,25 +350,25 @@ class TimelineExtractor:
             current_srt_entries.extend(srt_entries)
             all_timeline_data.extend(parsed)
         
-        logger.info("本次成功提取 %s 个话题。", len(all_timeline_data))
+        logger.info("Successfully extracted %s topics in this run.", len(all_timeline_data))
         self.extraction_report["parsed"] = len(all_timeline_data)
 
         # 最终排序：在返回所有结果前，按开始时间进行全局排序
         if all_timeline_data:
-            logger.info("按开始时间对所有话题进行最终排序...")
+            logger.info("Sorting all topics by start time...")
             try:
                 # 使用 text_processor 将时间字符串转换为秒数以便正确排序
                 all_timeline_data.sort(key=lambda x: self.text_processor.time_to_seconds(x['start_time']))
-                logger.info("排序完成。")
+                logger.info("Sorting complete.")
                 
                 # 为所有片段按时间顺序分配固定的ID
-                logger.info("为所有片段按时间顺序分配固定ID...")
+                logger.info("Assigning fixed chronological IDs to all clips...")
                 for i, timeline_item in enumerate(all_timeline_data):
                     timeline_item['id'] = str(i + 1)
-                logger.info(f"已为 {len(all_timeline_data)} 个片段分配了固定ID（1-{len(all_timeline_data)}）")
+                logger.info(f"Assigned fixed IDs (1-{len(all_timeline_data)}) to {len(all_timeline_data)} clips")
                 
             except Exception as e:
-                logger.error(f"对最终结果排序时出错: {sanitize_exception_text(e)}。返回未排序的结果。")
+                logger.error(f"Error sorting final results: {sanitize_exception_text(e)}. Returning unsorted results.")
 
         # 5. 程序化校正：对齐字幕边界 / 时长上下限 / 去重合并（docs/QUALITY_AND_PUBLISH_PLAN.md 线 1-B）
         if all_timeline_data:
@@ -378,7 +384,7 @@ class TimelineExtractor:
                     if refined:
                         report["relaxed_min_clip_sec"] = SHORT_MIN_CLIP_SEC
                         logger.info(
-                            "时间线校正放宽最短时长 %ss → %ss，保留 %d 段",
+                            "Timeline refinement relaxed min duration %ss -> %ss, kept %d segments",
                             effective_profile.min_clip_sec, SHORT_MIN_CLIP_SEC, len(refined),
                         )
                 save_report({"step2": report}, self.metadata_dir)
@@ -386,14 +392,14 @@ class TimelineExtractor:
                 self.extraction_report["total_seconds"] = report["profile"]["total_sec"]
                 self.extraction_report["filtered"] = len(report["dropped"])
                 logger.info(
-                    f"时间线校正: {report['input']} → {report['output']} 段，"
-                    f"合并 {len(report['merged'])}，丢弃 {len(report['dropped'])}，"
-                    f"延长 {report['extended']}，截断 {report['trimmed']}，"
-                    f"吸附偏移 p90={report.get('snap_offset_p90', 0)}s"
+                    f"Timeline refinement: {report['input']} -> {report['output']} segments, "
+                    f"merged {len(report['merged'])}, dropped {len(report['dropped'])}, "
+                    f"extended {report['extended']}, trimmed {report['trimmed']}, "
+                    f"snap_offset_p90={report.get('snap_offset_p90', 0)}s"
                 )
                 all_timeline_data = refined
             except Exception as e:  # noqa: BLE001
-                logger.error("时间线校正失败: %s", sanitize_exception_text(e))
+                logger.error("Timeline refinement failed: %s", sanitize_exception_text(e))
                 self.extraction_report["refinement_failed"] = True
                 save_report({"step2_extraction": self.extraction_report}, self.metadata_dir)
                 raise PipelineFailure("ANALYZE", "时间线字幕边界校正失败，本次未导出未经校验的片段。",
@@ -449,7 +455,7 @@ class TimelineExtractor:
             
             if not isinstance(parsed_response, list):
                 reasons["invalid_container"] += 1
-                logger.warning(f"  > 块 {chunk_index} LLM返回的不是一个列表")
+                logger.warning(f"  > Chunk {chunk_index} LLM response is not a list")
                 self._save_debug_response(f"类型: {type(parsed_response)}, 内容: {parsed_response}", chunk_index, "not_list")
                 return []
             self._last_parse_diagnostics["outcome"] = "no_valid_ranges"
@@ -489,7 +495,7 @@ class TimelineExtractor:
                             timeline_item.setdefault('end_time', parts[1])
                 if 'outline' not in timeline_item or 'start_time' not in timeline_item or 'end_time' not in timeline_item:
                     reasons["missing_fields"] += 1
-                    logger.warning("  > LLM返回的JSON对象格式不正确")
+                    logger.warning("  > LLM returned an invalid JSON object schema")
                     continue
                 
                 # 将 chunk_index 添加回对象中，以便后续步骤使用
@@ -500,12 +506,12 @@ class TimelineExtractor:
                     # 验证时间格式
                     if not self._validate_time_format(timeline_item['start_time']):
                         reasons["invalid_time"] += 1
-                        logger.warning("  > 话题开始时间格式不正确")
+                        logger.warning("  > Invalid topic start_time format")
                         continue
                     
                     if not self._validate_time_format(timeline_item['end_time']):
                         reasons["invalid_time"] += 1
-                        logger.warning("  > 话题结束时间格式不正确")
+                        logger.warning("  > Invalid topic end_time format")
                         continue
                     
                     start_sec = self._timeline_seconds(timeline_item['start_time'])
@@ -516,25 +522,25 @@ class TimelineExtractor:
                     end_sec = min(end_sec, chunk_end_sec)
                     if end_sec <= start_sec:
                         reasons["outside_chunk_or_reversed"] += 1
-                        logger.warning("  > 时间区间倒序或不在当前字幕块内，跳过")
+                        logger.warning("  > Time range inverted or outside current subtitle chunk; skipping")
                         continue
                     # Normalize before downstream sorting: .5 means half a second,
                     # not five milliseconds, and MM:SS must gain the hours field.
                     timeline_item['start_time'] = to_srt_time(start_sec)
                     timeline_item['end_time'] = to_srt_time(end_sec)
 
-                    logger.info("  > 定位成功 response_length=%s", len(response))
+                    logger.info("  > Timestamp alignment succeeded response_length=%s", len(response))
                     validated_items.append(timeline_item)
                 except Exception as e:
                     reasons["invalid_time"] += 1
-                    logger.error(f"  > 验证单个时间戳时出错: {sanitize_exception_text(e)}")
+                    logger.error(f"  > Error validating timestamp: {sanitize_exception_text(e)}")
                     continue
             
             return validated_items
 
         except Exception as e:
             reasons["malformed_json"] += 1
-            logger.error(f"  > 块 {chunk_index} 解析LLM响应时出错: {sanitize_exception_text(e)}")
+            logger.error(f"  > Chunk {chunk_index} error parsing LLM response: {sanitize_exception_text(e)}")
             # 保存详细的错误信息
             error_info = {
                 "error": sanitize_exception_text(e),
@@ -597,9 +603,9 @@ class TimelineExtractor:
             debug_file = debug_dir / f"chunk_{chunk_index}_{error_type}.txt"
             with open(debug_file, 'w', encoding='utf-8') as f:
                 f.write(f"response_length={len(response)}\n")
-            logger.info("调试响应已保存 length=%s", len(response))
+            logger.info("Debug response saved length=%s", len(response))
         except Exception as e:
-            logger.error(f"保存调试响应失败: {sanitize_exception_text(e)}")
+            logger.error(f"Failed to save debug response: {sanitize_exception_text(e)}")
 
     def save_timeline(self, timeline_data: List[Dict], output_path: Optional[Path] = None) -> Path:
         """
@@ -613,7 +619,7 @@ class TimelineExtractor:
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(timeline_data, f, ensure_ascii=False, indent=2)
             
-        logger.info("时间数据已保存")
+        logger.info("Timeline data saved")
         return output_path
 
     def load_timeline(self, input_path: Path) -> List[Dict]:

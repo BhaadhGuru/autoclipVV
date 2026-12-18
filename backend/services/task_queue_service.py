@@ -44,7 +44,7 @@ class TaskQueueService:
         Returns:
             任务提交结果
         """
-        logger.info(f"提交视频处理任务: {project_id}")
+        logger.info(f"Submitting video processing task: {project_id}")
         
         try:
             # 创建并保存任务记录
@@ -68,7 +68,7 @@ class TaskQueueService:
             task.celery_task_id = celery_task.id
             self.db.commit()
             
-            logger.info(f"视频处理任务已提交: {task.id}, Celery任务ID: {celery_task.id}")
+            logger.info(f"Video processing task submitted: {task.id}, Celery task ID: {celery_task.id}")
             
             return {
                 'success': True,
@@ -79,7 +79,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"提交视频处理任务失败: {project_id}, 错误: {e}")
+            logger.error(f"Failed to submit video processing task: {project_id}, error: {e}")
             raise
     
     def submit_single_step_task(
@@ -99,7 +99,7 @@ class TaskQueueService:
         Returns:
             任务提交结果
         """
-        logger.info(f"提交单个步骤任务: {project_id}, {step_name}")
+        logger.info(f"Submitting single-step task: {project_id}, {step_name}")
         
         try:
             # 创建并保存任务记录
@@ -119,7 +119,7 @@ class TaskQueueService:
             task.celery_task_id = celery_task.id
             self.db.commit()
             
-            logger.info(f"单个步骤任务已提交: {task.id}, Celery任务ID: {celery_task.id}")
+            logger.info(f"Single-step task submitted: {task.id}, Celery task ID: {celery_task.id}")
             
             return {
                 'success': True,
@@ -131,7 +131,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"提交单个步骤任务失败: {project_id}, {step_name}, 错误: {e}")
+            logger.error(f"Failed to submit single-step task: {project_id}, {step_name}, error: {e}")
             raise
     
     def submit_retry_task(
@@ -153,7 +153,7 @@ class TaskQueueService:
         Returns:
             任务提交结果
         """
-        logger.info(f"提交重试任务: {project_id}, {task_id}, {step_name}")
+        logger.info(f"Submitting retry task: {project_id}, {task_id}, {step_name}")
         
         try:
             # 创建并保存任务记录
@@ -173,7 +173,7 @@ class TaskQueueService:
             task.celery_task_id = celery_task.id
             self.db.commit()
             
-            logger.info(f"重试任务已提交: {task.id}, Celery任务ID: {celery_task.id}")
+            logger.info(f"Retry task submitted: {task.id}, Celery task ID: {celery_task.id}")
             
             return {
                 'success': True,
@@ -186,7 +186,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"提交重试任务失败: {project_id}, {task_id}, {step_name}, 错误: {e}")
+            logger.error(f"Failed to submit retry task: {project_id}, {task_id}, {step_name}, error: {e}")
             raise
     
     def get_task_status(self, task_id: str) -> Dict[str, Any]:
@@ -231,7 +231,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"获取任务状态失败: {task_id}, 错误: {e}")
+            logger.error(f"Failed to get task status: {task_id}, error: {e}")
             return {'error': f'获取任务状态失败: {e}'}
     
     def get_project_tasks(self, project_id: str) -> List[Dict[str, Any]]:
@@ -260,7 +260,7 @@ class TaskQueueService:
             ]
             
         except Exception as e:
-            logger.error(f"获取项目任务失败: {project_id}, 错误: {e}")
+            logger.error(f"Failed to get project tasks: {project_id}, error: {e}")
             return []
     
     def cancel_task(self, task_id: str) -> Dict[str, Any]:
@@ -287,7 +287,7 @@ class TaskQueueService:
             task.status = TaskStatus.CANCELLED
             self.db.commit()
             
-            logger.info(f"任务已取消: {task_id}")
+            logger.info(f"Task cancelled: {task_id}")
             return {
                 'success': True,
                 'task_id': task_id,
@@ -296,7 +296,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"取消任务失败: {task_id}, 错误: {e}")
+            logger.error(f"Failed to cancel task: {task_id}, error: {e}")
             return {'error': f'取消任务失败: {e}'}
     
     def submit_video_clips_task(self, project_id: str, clip_data: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -310,7 +310,7 @@ class TaskQueueService:
         Returns:
             任务提交结果
         """
-        logger.info(f"提交视频片段提取任务: {project_id}")
+        logger.info(f"Submitting clip extraction task: {project_id}")
         
         try:
             # 创建并保存任务记录
@@ -330,7 +330,7 @@ class TaskQueueService:
             task.celery_task_id = celery_task.id
             self.db.commit()
             
-            logger.info(f"视频片段提取任务已提交: {task.id}, Celery任务ID: {celery_task.id}")
+            logger.info(f"Clip extraction task submitted: {task.id}, Celery task ID: {celery_task.id}")
             
             return {
                 'success': True,
@@ -342,7 +342,7 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"提交视频片段提取任务失败: {project_id}, 错误: {e}")
+            logger.error(f"Failed to submit clip extraction task: {project_id}, error: {e}")
             raise
     
     def submit_collection_generation_task(self, project_id: str, collection_data: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -356,7 +356,7 @@ class TaskQueueService:
         Returns:
             任务提交结果
         """
-        logger.info(f"提交合集生成任务: {project_id}")
+        logger.info(f"Submitting collection generation task: {project_id}")
         
         try:
             # 创建并保存任务记录
@@ -376,7 +376,7 @@ class TaskQueueService:
             task.celery_task_id = celery_task.id
             self.db.commit()
             
-            logger.info(f"合集生成任务已提交: {task.id}, Celery任务ID: {celery_task.id}")
+            logger.info(f"Collection generation task submitted: {task.id}, Celery task ID: {celery_task.id}")
             
             return {
                 'success': True,
@@ -388,5 +388,5 @@ class TaskQueueService:
             }
             
         except Exception as e:
-            logger.error(f"提交合集生成任务失败: {project_id}, 错误: {e}")
+            logger.error(f"Failed to submit collection generation task: {project_id}, error: {e}")
             raise 

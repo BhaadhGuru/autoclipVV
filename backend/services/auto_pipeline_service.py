@@ -35,11 +35,11 @@ class AutoPipelineService:
             启动结果
         """
         try:
-            logger.info(f"自动启动项目流水线: {project_id}")
+            logger.info(f"Auto-starting project pipeline: {project_id}")
             
             # 检查项目是否已经在处理中
             if project_id in self.processing_projects:
-                logger.warning(f"项目 {project_id} 已在处理中，跳过")
+                logger.warning(f"Project {project_id} is already processing; skipping")
                 return {"status": "skipped", "message": "项目已在处理中"}
             
             # 标记项目为处理中
@@ -54,7 +54,7 @@ class AutoPipelineService:
                 
                 # 检查项目状态
                 if project.status != ProjectStatus.PENDING:
-                    logger.info(f"项目 {project_id} 状态为 {project.status}，跳过自动启动")
+                    logger.info(f"Project {project_id} status is {project.status}; skipping auto-start")
                     return {"status": "skipped", "message": f"项目状态为 {project.status}"}
                 
                 # 检查项目文件
@@ -64,7 +64,7 @@ class AutoPipelineService:
                 # 查找字幕文件
                 srt_file = self._find_srt_file(project_id)
                 if not srt_file:
-                    logger.warning(f"项目 {project_id} 没有找到字幕文件，将尝试自动生成")
+                    logger.warning(f"No subtitle file found for project {project_id}; will attempt auto-generation")
                 
                 # 检查是否已有正在运行的任务
                 existing_task = db.query(Task).filter(
@@ -76,7 +76,7 @@ class AutoPipelineService:
                 if existing_task:
                     # 使用现有任务
                     task = existing_task
-                    logger.info(f"使用现有任务: {task.id}")
+                    logger.info(f"Using existing task: {task.id}")
                 else:
                     # 创建新任务记录
                     task = self._create_processing_task(db, project_id)
@@ -89,14 +89,14 @@ class AutoPipelineService:
                 db.commit()
                 task_pk = task.id
 
-                logger.info(f"项目 {project_id} 状态已更新为处理中")
+                logger.info(f"Project {project_id} status updated to processing")
             finally:
                 db.close()
 
             # 桌面端 Celery 可能就在这次调用里把流水线跑完。会话必须先关掉。
             await progress_update_service.start_progress_monitoring(task_pk)
 
-            logger.info(f"准备提交Celery任务: {project_id}")
+            logger.info(f"Preparing to submit Celery task: {project_id}")
 
             from ..core.config import get_data_directory
             data_dir = get_data_directory()
@@ -107,11 +107,11 @@ class AutoPipelineService:
             if not Path(input_video_path).exists():
                 raise ValueError(f"视频文件不存在: {input_video_path}")
 
-            logger.info(f"视频文件: {input_video_path}")
-            logger.info(f"字幕文件: {input_srt_path if Path(input_srt_path).exists() else '不存在'}")
+            logger.info(f"Video file: {input_video_path}")
+            logger.info(f"Subtitle file: {input_srt_path if Path(input_srt_path).exists() else 'missing'}")
 
             task_result = submit_video_pipeline_task(project_id, input_video_path, input_srt_path)
-            logger.info(f"Celery任务提交结果: {task_result}")
+            logger.info(f"Celery task submission result: {task_result}")
 
             with session_scope() as db:
                 task = db.query(Task).filter(Task.id == task_pk).first()
@@ -120,7 +120,7 @@ class AutoPipelineService:
                     raise ValueError(f"提交Celery任务失败: {error_msg}")
 
                 celery_task_id = task_result['task_id']
-                logger.info(f"Celery任务已提交: {celery_task_id}")
+                logger.info(f"Celery task submitted: {celery_task_id}")
                 if task:
                     task.celery_task_id = celery_task_id
                     task.status = TaskStatus.RUNNING
@@ -136,7 +136,7 @@ class AutoPipelineService:
                 }
                 
         except Exception as e:
-            logger.error(f"自动启动流水线失败: {e}")
+            logger.error(f"Failed to auto-start pipeline: {e}")
             # 移除处理中标记
             self.processing_projects.discard(project_id)
             
@@ -166,7 +166,7 @@ class AutoPipelineService:
             return None
             
         except Exception as e:
-            logger.warning(f"查找字幕文件失败: {e}")
+            logger.warning(f"Failed to locate subtitle file: {e}")
             return None
     
     def _create_processing_task(self, db: Session, project_id: str) -> Optional[Task]:
@@ -190,11 +190,11 @@ class AutoPipelineService:
             db.commit()
             db.refresh(task)
             
-            logger.info(f"创建处理任务: {task.id}")
+            logger.info(f"Created processing task: {task.id}")
             return task
             
         except Exception as e:
-            logger.error(f"创建任务记录失败: {e}")
+            logger.error(f"Failed to create task record: {e}")
             db.rollback()
             return None
     
@@ -208,15 +208,15 @@ class AutoPipelineService:
                     project.status = ProjectStatus.FAILED
                     project.updated_at = datetime.utcnow()
                     db.commit()
-                    logger.info(f"项目 {project_id} 已标记为失败")
+                    logger.info(f"Project {project_id} marked as failed")
                     
                     # 从处理中项目集合中移除
                     self.processing_projects.discard(project_id)
-                    logger.info(f"项目 {project_id} 已从处理中集合移除")
+                    logger.info(f"Project {project_id} removed from processing set")
             finally:
                 db.close()
         except Exception as e:
-            logger.error(f"标记项目失败状态时出错: {e}")
+            logger.error(f"Error marking project failed: {e}")
     
     async def check_and_restart_failed_pipelines(self):
         """检查并重启失败的流水线"""
@@ -229,7 +229,7 @@ class AutoPipelineService:
                 ).all()
                 
                 for project in failed_projects:
-                    logger.info(f"检查失败项目: {project.id}")
+                    logger.info(f"Checking failed project: {project.id}")
                     
                     # 检查是否有未完成的任务
                     incomplete_tasks = db.query(Task).filter(
@@ -238,16 +238,16 @@ class AutoPipelineService:
                     ).all()
                     
                     if not incomplete_tasks:
-                        logger.info(f"项目 {project.id} 没有未完成任务，尝试重启")
+                        logger.info(f"Project {project.id} has no unfinished tasks; attempting restart")
                         await self.auto_start_pipeline(project.id)
                     else:
-                        logger.info(f"项目 {project.id} 仍有未完成任务，跳过重启")
+                        logger.info(f"Project {project.id} still has unfinished tasks; skipping restart")
                         
             finally:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"检查失败流水线时出错: {e}")
+            logger.error(f"Error checking failed pipelines: {e}")
     
     async def auto_start_all_pending_pipelines(self):
         """自动启动所有等待中的流水线"""
@@ -259,26 +259,26 @@ class AutoPipelineService:
                     Project.status == ProjectStatus.PENDING
                 ).all()
                 
-                logger.info(f"找到 {len(pending_projects)} 个等待中的项目")
+                logger.info(f"Found {len(pending_projects)} pending projects")
                 
                 for project in pending_projects:
                     try:
-                        logger.info(f"自动启动项目流水线: {project.id}")
+                        logger.info(f"Auto-starting project pipeline: {project.id}")
                         result = await self.auto_start_pipeline(project.id)
-                        logger.info(f"项目 {project.id} 启动结果: {result}")
+                        logger.info(f"Project {project.id} start result: {result}")
                         
                         # 避免同时启动太多项目
                         await asyncio.sleep(1)
                         
                     except Exception as e:
-                        logger.error(f"自动启动项目 {project.id} 失败: {e}")
+                        logger.error(f"Failed to auto-start project {project.id}: {e}")
                         continue
                         
             finally:
                 db.close()
                 
         except Exception as e:
-            logger.error(f"自动启动所有等待中流水线时出错: {e}")
+            logger.error(f"Error auto-starting pending pipelines: {e}")
     
     def get_processing_status(self) -> Dict[str, Any]:
         """获取处理状态"""

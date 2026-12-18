@@ -45,7 +45,7 @@ class VideoGenerator:
         Returns:
             生成的切片视频路径列表
         """
-        logger.info("开始生成切片视频...")
+        logger.info("Starting clip video generation...")
         
         # 准备切片数据
         clips_data = []
@@ -60,7 +60,7 @@ class VideoGenerator:
         # 批量生成切片
         successful_clips = self.video_processor.batch_extract_clips(input_video, clips_data)
         
-        logger.info(f"切片视频生成完成，共{len(successful_clips)}个切片")
+        logger.info(f"Clip video generation complete: {len(successful_clips)} clips")
         return successful_clips
     
     def generate_collections(self, collections_data: List[Dict]) -> List[Dict]:
@@ -73,12 +73,12 @@ class VideoGenerator:
         Returns:
             生成的合集信息列表，包含视频路径和缩略图路径
         """
-        logger.info("开始生成合集视频...")
+        logger.info("Starting collection video generation...")
         
         # 生成合集视频和缩略图
         successful_collections = self.video_processor.create_collections_from_metadata(collections_data)
         
-        logger.info(f"合集视频生成完成，共{len(successful_collections)}个合集")
+        logger.info(f"Collection video generation complete: {len(successful_collections)} collections")
         return successful_collections
     
     def save_clip_metadata(self, clips_with_titles: List[Dict], output_path: Optional[Path] = None) -> Path:
@@ -106,7 +106,7 @@ class VideoGenerator:
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(clips_with_titles, f, ensure_ascii=False, indent=2)
         
-        logger.info(f"切片元数据已保存到: {output_path}")
+        logger.info(f"Clip metadata saved to: {output_path}")
         return output_path
     
     def save_collection_metadata(self, collections_data: List[Dict], output_path: Optional[Path] = None) -> Path:
@@ -130,7 +130,7 @@ class VideoGenerator:
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(collections_data, f, ensure_ascii=False, indent=2)
         
-        logger.info(f"合集元数据已保存到: {output_path}")
+        logger.info(f"Collection metadata saved to: {output_path}")
         return output_path
 
 def run_step6_video(clips_with_titles_path: Path, collections_path: Path, 
@@ -186,7 +186,7 @@ def run_step6_video(clips_with_titles_path: Path, collections_path: Path,
         'collections_info': successful_collections  # 包含完整的合集信息
     }
     
-    logger.info(f"视频生成完成: {result['clips_generated']}个切片, {result['collections_generated']}个合集")
+    logger.info(f"Video generation complete: {result['clips_generated']} clips, {result['collections_generated']} collections")
     
     # 保存结果到输出文件
     if output_dir is not None:
@@ -194,6 +194,6 @@ def run_step6_video(clips_with_titles_path: Path, collections_path: Path,
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, 'w', encoding='utf-8') as f:
             json.dump(result, f, ensure_ascii=False, indent=2)
-        logger.info(f"步骤6结果已保存到: {output_path}")
+        logger.info(f"Step 6 result saved to: {output_path}")
     
     return result

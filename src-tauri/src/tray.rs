@@ -84,10 +84,10 @@ pub fn setup_system_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Erro
                     let backend_manager = app.state::<crate::BackendManager>();
                     match backend_manager.start(app.app_handle().clone()) {
                         Ok(_) => {
-                            println!("后端服务启动成功");
+                            println!("Backend service started successfully");
                         }
                         Err(e) => {
-                            eprintln!("后端服务启动失败: {}", e);
+                            eprintln!("Failed to start backend service: {}", e);
                         }
                     }
                 }

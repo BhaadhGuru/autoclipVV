@@ -64,7 +64,7 @@ export const useProjectPolling = ({
         // 智能轮询：如果没有正在处理的项目，增加轮询间隔
         if (!hasProcessingProjects) {
           // 如果没有活跃项目，可以进一步减少轮询频率
-          console.log('无活跃项目，将减少轮询频率')
+          console.log('No active projects; reducing polling frequency')
         }
       } catch (error) {
         console.error('Polling error:', error)

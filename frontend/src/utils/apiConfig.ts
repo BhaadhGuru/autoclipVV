@@ -58,7 +58,7 @@ class ApiConfigManager {
           });
         }
       } catch (error) {
-        console.warn('无法初始化 Tauri 事件监听:', error);
+        console.warn('Failed to initialize Tauri event listener:', error);
       }
     }
   }

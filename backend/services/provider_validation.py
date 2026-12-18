@@ -1041,21 +1041,40 @@ _TRIAL_JSON_SUFFIX = (
     "\n\n【试跑输出约束】请只输出一个 JSON 对象，不要 Markdown 代码块，不要解释。"
     "格式：{\"topics\":[{\"title\":\"话题名\",\"subtopics\":[\"子话题1\",\"子话题2\"]}]}。"
 )
+_TRIAL_JSON_SUFFIX_EN = (
+    '\n\n[Trial Output Constraint] Return ONLY a single JSON object with no Markdown fences and no commentary. '
+    'Schema: {"topics":[{"title":"Topic title","subtopics":["Subtopic 1","Subtopic 2"]}]}.'
+)
 
 _PROMPTS_DIR = Path(__file__).resolve().parents[1] / 'prompts'
 _OUTLINE_PROMPT_PATH = Path(__file__).resolve().parents[1] / 'prompt' / '大纲.txt'
+_OUTLINE_PROMPT_PATH_EN = Path(__file__).resolve().parents[1] / 'prompt' / 'en' / 'outline.txt'
 
 
 def _load_trial_sample(*, language: str = 'zh') -> str:
-    name = 'trial_sample_zh.srt' if language != 'en' else 'trial_sample_en.srt'
+    from backend.core.output_language import is_zh
+
+    use_zh = is_zh(language)
+    name = 'trial_sample_zh.srt' if use_zh else 'trial_sample_en.srt'
     path = _PROMPTS_DIR / name
     if not path.is_file():
         # Fallback: tiny inline stub so tests without fixtures still exercise the path.
+        if not use_zh:
+            return "1\n00:00:00,000 --> 00:00:03,000\nTrial sample subtitle.\n"
         return "1\n00:00:00,000 --> 00:00:03,000\n试跑样例字幕。\n"
     return path.read_text(encoding='utf-8')
 
 
-def _load_outline_prompt() -> str:
+def _load_outline_prompt(*, language: str = 'zh') -> str:
+    from backend.core.output_language import is_zh
+
+    if not is_zh(language):
+        if _OUTLINE_PROMPT_PATH_EN.is_file():
+            return _OUTLINE_PROMPT_PATH_EN.read_text(encoding='utf-8')
+        return (
+            'You are a video outline analyst. Extract topic outlines from the input transcript. '
+            'Input JSON: {"text": "..."}.'
+        )
     if _OUTLINE_PROMPT_PATH.is_file():
         return _OUTLINE_PROMPT_PATH.read_text(encoding='utf-8')
     return (
@@ -1334,11 +1353,16 @@ def trial_run(
     import time
     import json as _json
     sleeper = sleep or time.sleep
+    from backend.core.output_language import is_zh
+
+    use_zh = is_zh(language)
     srt = _load_trial_sample(language=language)
     plain = _srt_plain_text(srt)
-    prompt = _load_outline_prompt() + _TRIAL_JSON_SUFFIX
+    suffix = _TRIAL_JSON_SUFFIX if use_zh else _TRIAL_JSON_SUFFIX_EN
+    prompt = _load_outline_prompt(language=language) + suffix
     # Match LLMProvider._build_full_input compact JSON shape used by step1.
-    full_input = f"{prompt}\n\n输入内容：\n{_json.dumps({'text': plain}, ensure_ascii=False)}"
+    input_label = '输入内容' if use_zh else 'Input'
+    full_input = f"{prompt}\n\n{input_label}：\n{_json.dumps({'text': plain}, ensure_ascii=False)}" if use_zh else f"{prompt}\n\n{input_label}:\n{_json.dumps({'text': plain}, ensure_ascii=False)}"
     attempts: list[dict] = []
     for index in range(TRIAL_ATTEMPTS):
         attempts.append(

@@ -62,7 +62,7 @@ async def parse_bilibili_video(
 ):
     """解析B站视频信息"""
     try:
-        logger.info(f"开始解析B站视频: {url}")
+        logger.info(f"Parsing Bilibili video: {url}")
         
         # 验证URL格式
         downloader = BilibiliDownloader(browser=browser)
@@ -72,7 +72,7 @@ async def parse_bilibili_video(
         # 获取真实的视频信息
         video_info = await downloader.get_video_info(url)
         
-        logger.info(f"视频信息解析成功: {video_info.title}")
+        logger.info(f"Video info parsed: {video_info.title}")
         
         return {
             "success": True,
@@ -89,14 +89,14 @@ async def parse_bilibili_video(
         }
         
     except Exception as e:
-        logger.error(f"解析B站视频失败: {str(e)}")
+        logger.error(f"Failed to parse Bilibili video: {str(e)}")
         raise HTTPException(status_code=500, detail=f"解析失败: {str(e)}")
 
 @router.post("/download")
 async def create_bilibili_download_task(request: BilibiliDownloadRequest):
     """创建B站视频下载任务 - 立即创建项目"""
     try:
-        logger.info(f"创建B站下载任务: {request.url}")
+        logger.info(f"Creating Bilibili download task: {request.url}")
         
         # 先获取视频信息以获取缩略图
         from ...utils.bilibili_downloader import BilibiliDownloader
@@ -125,11 +125,11 @@ async def create_bilibili_download_task(request: BilibiliDownloadRequest):
                         # 转换为base64
                         thumbnail_base64 = base64.b64encode(response.content).decode('utf-8')
                         thumbnail_data = f"data:image/jpeg;base64,{thumbnail_base64}"
-                        logger.info(f"B站缩略图获取成功: {video_info.title}")
+                        logger.info(f"Fetched Bilibili thumbnail: {video_info.title}")
                     else:
-                        logger.warning(f"下载B站缩略图失败: {response.status_code}")
+                        logger.warning(f"Failed to download Bilibili thumbnail: {response.status_code}")
                 except Exception as e:
-                    logger.error(f"处理B站缩略图失败: {e}")
+                    logger.error(f"Failed to process Bilibili thumbnail: {e}")
                     # 缩略图处理失败不影响主流程
             
             # 创建项目数据
@@ -162,7 +162,7 @@ async def create_bilibili_download_task(request: BilibiliDownloadRequest):
             if thumbnail_data:
                 project.thumbnail = thumbnail_data
                 db.commit()
-                logger.info(f"项目 {project_id} 缩略图已设置")
+                logger.info(f"Project {project_id} thumbnail set")
             
             # 创建项目目录
             from ...core.path_utils import get_project_directory
@@ -170,7 +170,7 @@ async def create_bilibili_download_task(request: BilibiliDownloadRequest):
             raw_dir = project_dir / "raw"
             raw_dir.mkdir(parents=True, exist_ok=True)
             
-            logger.info(f"项目已创建: {project_id}")
+            logger.info(f"Project created: {project_id}")
             
             # 生成下载任务ID
             task_id = str(uuid.uuid4())
@@ -213,7 +213,7 @@ async def create_bilibili_download_task(request: BilibiliDownloadRequest):
             db.close()
         
     except Exception as e:
-        logger.error(f"创建下载任务失败: {str(e)}")
+        logger.error(f"Failed to create download task: {str(e)}")
         raise HTTPException(status_code=500, detail=f"创建任务失败: {str(e)}")
 
 @router.get("/tasks/{task_id}")
@@ -254,13 +254,13 @@ async def update_project_download_progress(project_id: str, progress: float, mes
                     project.status = ProjectStatus.PENDING
                 
                 db.commit()
-                logger.info(f"项目 {project_id} 下载进度更新: {progress}% - {message}")
+                logger.info(f"Project {project_id} download progress: {progress}% - {message}")
                 
         finally:
             db.close()
             
     except Exception as e:
-        logger.error(f"更新项目下载进度失败: {e}")
+        logger.error(f"Failed to update project download progress: {e}")
 
 async def process_download_task(task_id: str, request: BilibiliDownloadRequest, project_id: str):
     """处理下载任务"""
@@ -300,7 +300,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
         
         # 如果没有字幕文件，优先使用Whisper生成字幕
         if not subtitle_path and video_path:
-            logger.info("优先使用Whisper生成高质量字幕")
+            logger.info("Preferring Whisper for high-quality subtitle generation")
             # 更新项目进度
             await update_project_download_progress(project_id, 70.0, "正在使用Whisper生成字幕...")
             
@@ -319,7 +319,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                 elif video_info.title and any(keyword in video_info.title.lower() for keyword in ['演讲', '讲座', '分享']):
                     model = "medium"  # 演讲内容使用高精度模型
                 
-                logger.info(f"使用Whisper生成字幕 - 语言: {language}, 模型: {model}")
+                logger.info(f"Generating subtitles with Whisper - language: {language}, model: {model}")
                 
                 from backend.utils.speech_recognizer import configured_whisper_model
                 model = configured_whisper_model(model or 'base')
@@ -329,17 +329,17 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                     model=model
                 )
                 subtitle_path = str(generated_subtitle)
-                logger.info(f"Whisper字幕生成成功: {subtitle_path}")
+                logger.info(f"Whisper subtitle generation succeeded: {subtitle_path}")
                 
                 # 更新项目进度
                 await update_project_download_progress(project_id, 90.0, "字幕生成完成，正在准备处理...")
                 
             except SpeechRecognitionError as e:
-                logger.warning("Whisper字幕生成失败: %s", e)
+                logger.warning("Whisper subtitle generation failed: %s", e)
                 subtitle_path = None
                 subtitle_error = str(e)
             except Exception as e:
-                logger.warning("生成字幕过程中发生未知错误: %s", type(e).__name__)
+                logger.warning("Unexpected error during subtitle generation: %s", type(e).__name__)
                 subtitle_path = None
                 subtitle_error = "本地 Whisper 生成字幕失败。请到「设置 → 默认模型 → 语音转字幕」确认模型已下载，并检查视频有可播放的音轨。"
         
@@ -393,7 +393,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                     # 重命名视频文件为input.mp4
                     new_video_path = raw_dir / "input.mp4"
                     shutil.move(str(video_file_path), str(new_video_path))
-                    logger.info(f"视频文件已移动到: {new_video_path}")
+                    logger.info(f"Video file moved to: {new_video_path}")
                     
                     # 更新项目中的视频路径
                     project.video_path = str(new_video_path)
@@ -405,7 +405,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                     # 重命名字幕文件为input.srt
                     new_subtitle_path = raw_dir / "input.srt"
                     shutil.move(str(subtitle_file_path), str(new_subtitle_path))
-                    logger.info(f"字幕文件已移动到: {new_subtitle_path}")
+                    logger.info(f"Subtitle file moved to: {new_subtitle_path}")
                     
                     # 更新项目处理配置中的字幕路径
                     from ...services.download_progress import save_processing_config
@@ -417,7 +417,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
             # 检查字幕文件是否存在，如果不存在则标记项目为失败
             srt_file_path = raw_dir / "input.srt"
             if not srt_file_path.exists():
-                logger.error(f"字幕文件不存在: {srt_file_path}，项目将标记为失败状态")
+                logger.error(f"Subtitle file missing: {srt_file_path}; marking project failed")
                 from ...schemas.project import ProjectStatus
                 project.status = ProjectStatus.FAILED
                 from ...services.download_progress import save_processing_config
@@ -437,7 +437,7 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                 # 更新项目下载进度为失败
                 await update_project_download_progress(project_id, 0.0, "下载失败：字幕文件不存在")
                 
-                logger.info(f"B站下载任务失败: {task_id}, 项目ID: {project.id}, 原因: 字幕文件不存在")
+                logger.info(f"Bilibili download task failed: {task_id}, project_id: {project.id}, reason: subtitle file missing")
                 return
             
             # 更新项目下载进度为完成
@@ -449,14 +449,14 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
             download_tasks[task_id].project_id = str(project.id)
             download_tasks[task_id].updated_at = datetime.now().isoformat()
             
-            logger.info(f"B站下载任务完成: {task_id}, 项目ID: {project.id}")
+            logger.info(f"Bilibili download task completed: {task_id}, project_id: {project.id}")
 
             # 先把项目改回等待处理。流水线在会话关闭之后再启动。
             from ...schemas.project import ProjectStatus
             project.status = ProjectStatus.PENDING
             db.commit()
 
-            logger.info(f"B站项目 {project.id} 下载完成，等待自动化流水线启动")
+            logger.info(f"Bilibili project {project.id} download complete; awaiting auto-pipeline start")
             saved_project_id = str(project.id)
         finally:
             db.close()
@@ -467,16 +467,16 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                 from ...services.auto_pipeline_service import auto_pipeline_service
                 pipeline_result = await auto_pipeline_service.auto_start_pipeline(saved_project_id)
                 if pipeline_result['status'] == 'started':
-                    logger.info(f"B站项目 {saved_project_id} 自动化流水线已启动: {pipeline_result}")
+                    logger.info(f"Bilibili project {saved_project_id} auto-pipeline started: {pipeline_result}")
                 else:
-                    logger.warning(f"B站项目 {saved_project_id} 自动化流水线启动结果: {pipeline_result}")
+                    logger.warning(f"Bilibili project {saved_project_id} auto-pipeline start result: {pipeline_result}")
             except Exception as e:
-                logger.error(f"启动B站项目 {saved_project_id} 自动化流水线失败: {str(e)}")
+                logger.error(f"Failed to start auto-pipeline for Bilibili project {saved_project_id}: {str(e)}")
                 # 即使处理启动失败，也要返回下载成功
                 # 用户可以通过重试按钮重新启动处理
             
     except Exception as e:
-        logger.error(f"处理下载任务失败: {str(e)}")
+        logger.error(f"Download task failed: {str(e)}")
         download_tasks[task_id].status = "failed"
         download_tasks[task_id].error_message = str(e)
         download_tasks[task_id].progress = 0.0
@@ -496,8 +496,8 @@ async def process_download_task(task_id: str, request: BilibiliDownloadRequest, 
                     from ...services.download_progress import save_processing_config
                     save_processing_config(project, {"error_message": f"下载失败: {e}"})
                     db.commit()
-                    logger.info(f"项目 {project_id} 已标记为失败")
+                    logger.info(f"Project {project_id} marked as failed")
             finally:
                 db.close()
         except Exception as inner:
-            logger.error(f"标记项目 {project_id} 失败状态时出错: {inner}")
+            logger.error(f"Error marking project {project_id} failed: {inner}")
